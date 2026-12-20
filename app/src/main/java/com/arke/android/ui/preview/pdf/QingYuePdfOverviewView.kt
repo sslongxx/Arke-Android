@@ -30,6 +30,7 @@ class QingYuePdfOverviewView @JvmOverloads constructor(
     private var source: QingYuePdfView? = null
     private var listener: Listener? = null
     private var night = false
+    private var accent = ArkePdfPalette.ACCENT_DEFAULT
     private var opened = false
 
     private var generation = 0
@@ -57,6 +58,13 @@ class QingYuePdfOverviewView @JvmOverloads constructor(
 
     fun setListener(l: Listener?) {
         listener = l
+    }
+
+    /** 由 Compose 侧传入当前主题强调色（当前页描边与页码）。 */
+    fun setAccent(color: Int) {
+        if (accent == color) return
+        accent = color
+        invalidate()
     }
 
     fun isOpen(): Boolean = opened
@@ -155,6 +163,7 @@ class QingYuePdfOverviewView @JvmOverloads constructor(
             thumb = { index -> thumbs.get(index) },
             title = "页面总览",
             close = "关闭",
+            accent = accent,
         )
     }
 

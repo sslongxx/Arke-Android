@@ -22,6 +22,20 @@ class AppSettings(context: Context) {
             sp.edit().putString(KEY_PDF_READER, value.name).apply()
         }
 
+    /** 主题模式（ThemeMode 名称：SYSTEM / LIGHT / DARK）。 */
+    var themeMode: String
+        get() = sp.getString(KEY_THEME_MODE, null) ?: "SYSTEM"
+        set(value) {
+            sp.edit().putString(KEY_THEME_MODE, value).apply()
+        }
+
+    /** 强调色 id（orange / blue / …）；与 ui.theme.ArkeAccent 对应。 */
+    var accent: String
+        get() = sp.getString(KEY_ACCENT, null) ?: "orange"
+        set(value) {
+            sp.edit().putString(KEY_ACCENT, value).apply()
+        }
+
     /** 最近搜索过的关键词（最新的在前，最多 20 条）。 */
     fun recentQueries(): List<String> =
         sp.getString(KEY_SEARCH_HISTORY, "").orEmpty()
@@ -44,5 +58,7 @@ class AppSettings(context: Context) {
     companion object {
         private const val KEY_PDF_READER = "pdf_reader"
         private const val KEY_SEARCH_HISTORY = "search_history"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_ACCENT = "accent"
     }
 }

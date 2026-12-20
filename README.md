@@ -1,11 +1,16 @@
-# Arke Android（毛坯 0.8.0）
+# Arke Android（毛坯 0.9.0）
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c)](LICENSE)
 
 把 [Koimsurai/Arke](https://github.com/Koimsurai/Arke) 里**平台无关的 Rust 内核**复用到 Android 的起步工程。
 不是完整版：先把“能直接复用的用上、不影响总体功能的先搭框架”，一步步把文件管理器的基本盘搭起来。
 
-0.8.0 已经具备一个能用的小型文件管理器：**多标签页与双栏**（手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏「复制到另栏 / 移到另栏」）、
+0.9.0 按原版 Arke 的视觉体系做了一次系统性外观对齐：**frame / paper / overlay 三层底色与 ink 透明度层级**、
+**10 种随浅/深色校正对比度的强调色**、**跟随系统 / 浅色 / 深色三种主题模式**（设置页即时切换并持久化）、
+**彩色文件类型图标（按扩展名着色与字母徽标）、琥珀色分层文件夹图标、单色线框界面图标**、
+细边框 8dp 卡片与 12dp 圆角纸页、统一 12dp 圆角对话框与底部右对齐按钮、选中行强调色淡底、
+等宽数字副标题；移植自轻阅的 **PDF 阅读器界面也改由 Arke 主题驱动**（顶栏/底栏胶囊、更多面板、跳页/书签对话框、
+总览页描边与背景色都跟随主题与强调色）。功能上与 0.8.0 持平：**多标签页与双栏**（手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏「复制到另栏 / 移到另栏」）、
 **书签与最近位置**、**路径直接跳转**（绝对路径、`内部存储/…`、相对当前目录）、搜索关键词高亮 / 搜索历史 / 结果显示所在路径，
 浏览整机存储、多选与常用文件操作（自建回收站、同卷秒移、字节进度、撤销、同名冲突询问、批量重命名、属性页 SHA-256）、
 压缩包逐层浏览 / 直接预览内部文件 / 解压（带进度可取消）/ 选中压缩为 zip、相机 RAW 嵌入预览与 SVG 预览、
@@ -44,6 +49,7 @@
 | 任务暂停/恢复、重做、暂存架、系统回收站 | 未做 | 撤销只保留最近一次操作；系统回收站仅支持媒体文件且需逐次系统确认，暂不接入 |
 | 多标签页与双栏 | 已接入 | 顶部标签页条可新建 / 切换 / 关闭标签，每个标签页有自己的位置栈；右端开关双栏：手机上下分栏、宽度 ≥ 600dp 左右分栏。每栏独立路径 / 视图 / 选中 / 搜索，点栏标题切换活动栏；选区栏可「复制到另栏 / 移到另栏」；栏标题定位按钮直接跳转路径 |
 | 书签与最近 / 路径跳转 | 已接入 | 菜单或顶栏书签入口打开「书签与最近」：收藏当前文件夹、从最近列表加书签/清空，点一下在活动栏打开；自动记录最近 30 个访问目录（去重）。顶栏标题或栏标题可输入路径跳转：绝对路径、`内部存储/…` / SD 卡名 / `应用专属目录/…`、相对当前目录的 `../文件夹`，跳转后返回键按完整上级链逐级返回 |
+| 外观与主题（对齐原版 Arke） | 已接入 | 设置页（顶栏 ⋮ → 设置）可选 **主题模式**（跟随系统 / 浅色 / 深色）与 **10 种强调色**（Arke 橙、蓝、靛青、紫、粉、红、琥珀、绿、青、石墨），即时生效并写入 SharedPreferences；界面用 `ArkeColors` 语义色（ground / paper / overlay / card / ink / muted / subtle / line / wash / signal / danger 等）映射 Material3 配色，状态栏/导航栏图标深浅随主题切换。文件列表、网格、照片、压缩包、回收站、搜索、书签面板、属性/冲突/批量重命名对话框与轻阅版 PDF 阅读器全部换用该体系与 `ic_arke_*` 线框图标、彩色类型图标与琥珀色文件夹图标（241 个 VectorDrawable，无运行时解析） |
 
 ## 架构
 
@@ -57,7 +63,12 @@ app/                             Kotlin + Jetpack Compose
   ui/preview/PreviewScreen.kt    按扩展名分派：HTML / 图片 / RAW / SVG / EPUB / 视频 / 音频 / PDF（按设置选阅读器）/ 压缩包
   ui/preview/ArchiveScreen.kt    压缩包目录浏览（逐层进入）、内部文件取到缓存预览、解压进度对话框
   ui/preview/SpecialPreviews.kt  RAW 嵌入预览（采样解码 + 方向 + 拍摄信息）、SVG 预览
-  ui/preview/pdf/                轻阅版 PDF 阅读器（移植自 sslongxx/qingyue，MIT）
+  ui/theme/Theme.kt              原版 Arke 配色语义（浅/深 Palette + 强调色）、ThemeMode、10 种 ArkeAccent、字体/圆角、M3 映射
+  ui/theme/ArkeUi.kt             ArkeDialog / ArkePrimaryButton / ArkeSecondaryButton / ArkeTextButton / ArkeCard / ArkePaper / ArkeHairline
+  ui/icons/ArkeFileIconRes.kt    扩展名/类型 → 生成的文件图标资源表（由脚本从上游图标模板生成）
+  ui/icons/ArkeIcons.kt          ArkeEntryIcon / ArkeNameIcon / ArkeFileIcon / ArkeFolderIcon、扩展名映射与像素字母徽标
+  ui/settings/SettingsScreen.kt  设置页：主题模式预览块、强调色色块、PDF 阅读器选择、关于
+  ui/preview/pdf/                轻阅版 PDF 阅读器（移植自 sslongxx/qingyue，MIT；0.9.0 起界面配色改由 Arke 主题注入）
     QingYuePdfView.kt            PdfRenderer 分页渲染 + 位图缓存/淘汰 + 页面布局 + 三档夜间
     PdfZoomScrollView.kt         连续缩放、惯性滚动、双击、锁定倍率、右侧快速滚动条
     QingYuePdfOverviewView.kt    页面总览（缩略图网格、惯性、当前页高亮、点击跳页）
@@ -66,7 +77,7 @@ app/                             Kotlin + Jetpack Compose
     NightFilter.kt               智能反色（灰阶反色、彩色保留）
     PdfBookmarks.kt / QingYuePdfPrefs.kt  书签与本机阅读偏好（页码/倍率/夜间/常亮）
     QingYuePdfReader.kt          Compose 壳：悬浮顶栏、倍率滑块+页码胶囊、更多面板、对话框
-  core/AppSettings.kt            应用设置（PDF 阅读器：轻阅版 / Arke 原生，默认轻阅版；最近搜索历史）
+  core/AppSettings.kt            应用设置（主题模式、强调色、PDF 阅读器：轻阅版 / Arke 原生，默认轻阅版；最近搜索历史）
   core/PlacesStore.kt            书签与最近访问（PlaceRef：本机路径 / SAF 授权树 + 分段，JSON 存 SharedPreferences）
   ui/trash/TrashScreen.kt        回收站列表、还原、永久删除、清空
   core/StorageNode.kt            StorageNode 统一接口：LocalNode（File）+ SafNode（DocumentFile）
@@ -139,7 +150,7 @@ NDK 27.3.13750724（只有重编 Rust 才需要）、Rust 1.100.0（`rust-toolch
 # 1) Android APK（默认使用已提交的 .so）
 ./gradlew :app:assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
-# 本次构建的调试包已复制到 dist/arke-android-0.8.0-debug.apk（dist/ 已加入 .gitignore，发布时上传到 Releases）
+# 本次构建的调试包已复制到 dist/arke-android-0.9.0-debug.apk（dist/ 已加入 .gitignore，发布时上传到 Releases）
 # Releases 页面：https://github.com/sslongxx/Arke-Android/releases
 
 # 2) 只在改了 Rust 桥接层或升级了 Arke 版本时重编 .so
@@ -275,6 +286,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   `scripts/build-rust.sh` 重新产出两个 ABI 的 `.so`（24 个 JNI 符号），Kotlin 编译与 APK 打包验证通过。
 - 0.8.0 的标签页、双栏、书签与最近、路径跳转、搜索高亮/历史/结果显示路径**尚未实机走查**；
   本轮只改 Kotlin 层（Rust 未改），Kotlin 编译与 APK 打包验证通过。
+- 0.9.0 的外观对齐（主题模式 / 10 种强调色 / 彩色文件图标 / 线框图标 / 对话框与卡片规范 / 轻阅阅读器主题适配）**尚未实机走查**；
+  本轮只改 Kotlin 与资源层（Rust 未改），Kotlin 编译与 APK 打包验证通过，241 个图标资源随 APK 打包。
+  图标由脚本（`gen_icons.py`，未纳入仓库）从上游 `crates/ui/assets` 的 SVG 模板按 OKLCH 规则生成，
+  覆盖常用文件类型与界面图标，并非上游全部图标一一对应。
 
 ## 已知限制 / 后续里程碑
 
@@ -312,16 +327,21 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 其他应用的 `Android/data`、`Android/obb` 受系统限制，即使有所有文件访问也读不到。
 - 回收站放在应用专属目录，卸载应用即清空；还原要求原父目录仍存在（SAF 原目录被删会还原失败）。
 
-**建议的后续顺序（0.9.0 起）**
+0.9.0 外观相关限制：主题只提供浅色 / 深色与 10 种预设强调色，暂不支持自定义强调色或自定义字体；
+图标按扩展名查表，未知扩展名用通用图标 + 扩展名字母徽标；PDF 阅读器的「夜间模式」仍只控制 PDF 页面滤镜，
+界面配色会自动切到 Arke 深色语义色，但不会改写应用本身的主题模式；轻阅总览页与快速滚动条用原生 Canvas 绘制，
+颜色通过主题参数注入而非 Compose 语义色。
+
+**建议的后续顺序（0.10.0 起）**
 1. **文本/代码编辑**：就地保存、编码检测与切换、撤销重做、查找替换、行号，复用 `arke-formats::highlight`。
 2. **压缩包深度**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
 3. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
-4. **预览与系统打磨**：EPUB 正文、旧版 Office、RAW 缩略图、SAF 目录纳入全盘索引、设置/主题/多语言/Kotlin 单测。
+4. **预览与系统打磨**：EPUB 正文、旧版 Office、RAW 缩略图、SAF 目录纳入全盘索引、多语言/Kotlin 单测。
 
 ## 许可
 
-- 上游 Arke 及其 crate 采用 **AGPL-3.0**；本工程复用了其代码，整体以 **AGPL-3.0** 分发。
-  许可证全文见根目录 [LICENSE](LICENSE)，原版与修改说明见 [NOTICE](NOTICE)。
+- 上游 Arke 及其 crate 采用 **AGPL-3.0**；本工程复用了其代码，并从其界面素材与设计规范派生了图标与主题，
+  整体以 **AGPL-3.0** 分发。许可证全文见根目录 [LICENSE](LICENSE)，原版与修改说明见 [NOTICE](NOTICE)。
 - 轻阅版 PDF 阅读器移植自 [sslongxx/qingyue](https://github.com/sslongxx/qingyue)（**MIT**），
   保留其版权与许可声明，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 应用内暂未内置第三方许可清单页，正式发布前需补上。

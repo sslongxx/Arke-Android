@@ -1,6 +1,7 @@
 package com.arke.android.ui.browser
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,13 +32,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.VerticalSplit
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,10 +55,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.arke.android.R
 import com.arke.android.core.PlaceRef
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkeDialog
+import com.arke.android.ui.theme.ArkeHairline
+import com.arke.android.ui.theme.ArkePrimaryButton
+import com.arke.android.ui.theme.ArkeTextButton
 import kotlinx.coroutines.launch
 
 /** 顶部标签页条：每个标签页记录一组栏（单栏 1 个，双栏 2 个），右端固定双栏开关。 */
@@ -70,73 +79,73 @@ internal fun TabStrip(
     onAdd: () -> Unit,
     onToggleDual: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 1.dp) {
+    val c = Arke.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .padding(start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .weight(1f)
+                .fillMaxSize()
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxSize()
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEach { tab ->
-                    val active = tab.id == activeTabId
-                    val bg = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-                    val fg = if (active) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Row(
-                        modifier = Modifier
-                            .padding(start = 4.dp, top = 4.dp, bottom = 4.dp)
-                            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                            .background(bg)
-                            .clickable { onSelect(tab.id) }
-                            .padding(start = 12.dp, end = if (tabs.size > 1) 2.dp else 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = tab.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = fg,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 132.dp),
-                        )
-                        if (tabs.size > 1) {
-                            IconButton(onClick = { onClose(tab.id) }, modifier = Modifier.size(26.dp)) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "关闭标签页",
-                                    tint = fg,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
+            tabs.forEach { tab ->
+                val active = tab.id == activeTabId
+                val bg = if (active) c.paper else Color.Transparent
+                val fg = if (active) c.ink else c.muted
+                val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+                Row(
+                    modifier = Modifier
+                        .padding(start = 3.dp, top = 5.dp)
+                        .clip(shape)
+                        .background(bg)
+                        .then(if (active) Modifier.border(1.dp, c.line, shape) else Modifier)
+                        .clickable { onSelect(tab.id) }
+                        .padding(start = 12.dp, end = if (tabs.size > 1) 2.dp else 12.dp)
+                        .height(35.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = tab.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 128.dp),
+                    )
+                    if (tabs.size > 1) {
+                        IconButton(onClick = { onClose(tab.id) }, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arke_close),
+                                contentDescription = "关闭标签页",
+                                tint = c.muted,
+                                modifier = Modifier.size(12.dp),
+                            )
                         }
                     }
                 }
-                IconButton(onClick = onAdd, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "新建标签页",
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
             }
-            IconButton(onClick = onToggleDual, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = Icons.Filled.VerticalSplit,
-                    contentDescription = if (dualMode) "退出双栏模式" else "双栏模式",
-                    tint = if (dualMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    painter = painterResource(R.drawable.ic_arke_plus),
+                    contentDescription = "新建标签页",
+                    tint = c.muted,
+                    modifier = Modifier.size(17.dp),
                 )
             }
+        }
+        IconButton(onClick = onToggleDual, modifier = Modifier.size(38.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_split),
+                contentDescription = if (dualMode) "退出双栏模式" else "双栏模式",
+                tint = if (dualMode) c.signal else c.muted,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -150,47 +159,48 @@ internal fun PaneHeader(
     onJump: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    val dot = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Surface(color = bg, modifier = modifier.fillMaxWidth()) {
+    val c = Arke.colors
+    Surface(color = if (active) c.signalWash else Color.Transparent, modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onActivate)
-                .padding(start = 12.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
-                    .background(dot),
+                    .background(if (active) c.signal else c.subtle),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = state.placeName,
                     style = MaterialTheme.typography.labelLarge,
+                    color = if (active) c.ink else c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = state.placePath,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.MiddleEllipsis,
                 )
             }
             IconButton(onClick = onJump, modifier = Modifier.size(34.dp)) {
                 Icon(
-                    imageVector = Icons.Filled.LocationOn,
+                    painter = painterResource(R.drawable.ic_arke_copy_path),
                     contentDescription = "跳转路径",
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp),
+                    tint = c.muted,
                 )
             }
         }
+        ArkeHairline()
     }
 }
 
@@ -208,8 +218,16 @@ internal fun PlacesSheet(
     onClearRecents: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val c = Arke.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = c.overlay,
+        contentColor = c.ink,
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = c.lineStrong) },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -218,17 +236,20 @@ internal fun PlacesSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp),
+                    .padding(start = 20.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "书签与最近",
                     style = MaterialTheme.typography.titleMedium,
+                    color = c.ink,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onAddCurrent, enabled = canBookmarkCurrent) {
-                    Text("添加当前文件夹")
-                }
+                ArkeTextButton(
+                    text = "添加当前文件夹",
+                    onClick = onAddCurrent,
+                    enabled = canBookmarkCurrent,
+                )
             }
             LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 item(key = "section:bookmarks") {
@@ -244,8 +265,8 @@ internal fun PlacesSheet(
                     PlaceRow(
                         ref = ref,
                         location = location,
-                        leading = Icons.Filled.Bookmark,
-                        trailingIcon = Icons.Filled.Close,
+                        leading = R.drawable.ic_arke_pin,
+                        trailingIcon = R.drawable.ic_arke_close,
                         trailingDesc = "移除书签",
                         onClick = { onOpen(ref) },
                         onTrailing = { onRemoveBookmark(ref.key) },
@@ -255,17 +276,18 @@ internal fun PlacesSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 12.dp, top = 8.dp),
+                            .padding(start = 20.dp, end = 10.dp, top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "最近",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = c.muted,
                             modifier = Modifier.weight(1f),
                         )
                         if (recents.isNotEmpty()) {
-                            TextButton(onClick = onClearRecents) { Text("清空") }
+                            ArkeTextButton(text = "清空", onClick = onClearRecents)
                         }
                     }
                 }
@@ -279,8 +301,8 @@ internal fun PlacesSheet(
                     PlaceRow(
                         ref = ref,
                         location = location,
-                        leading = Icons.Filled.History,
-                        trailingIcon = Icons.Filled.BookmarkBorder,
+                        leading = R.drawable.ic_arke_history,
+                        trailingIcon = R.drawable.ic_arke_pin,
                         trailingDesc = "加入书签",
                         onClick = { onOpen(ref) },
                         onTrailing = { onPin(ref) },
@@ -295,9 +317,10 @@ internal fun PlacesSheet(
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        color = Arke.colors.muted,
+        modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 4.dp),
     )
 }
 
@@ -306,7 +329,7 @@ private fun EmptyHint(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = Arke.colors.muted,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
     )
 }
@@ -315,38 +338,42 @@ private fun EmptyHint(text: String) {
 private fun PlaceRow(
     ref: PlaceRef,
     location: String,
-    leading: ImageVector,
-    trailingIcon: ImageVector,
+    leading: Int,
+    trailingIcon: Int,
     trailingDesc: String,
     onClick: () -> Unit,
     onTrailing: () -> Unit,
 ) {
+    val c = Arke.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = leading,
+            painter = painterResource(leading),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
+            tint = c.signal,
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = ref.label,
                 style = MaterialTheme.typography.bodyLarge,
+                color = c.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (location.isNotEmpty() && location != ref.label) {
                 Text(
                     text = location,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.MiddleEllipsis,
                 )
@@ -354,10 +381,10 @@ private fun PlaceRow(
         }
         IconButton(onClick = onTrailing) {
             Icon(
-                imageVector = trailingIcon,
+                painter = painterResource(trailingIcon),
                 contentDescription = trailingDesc,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                tint = c.muted,
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -372,6 +399,7 @@ internal fun PathJumpDialog(
     onSubmit: suspend (String) -> String?,
 ) {
     val scope = rememberCoroutineScope()
+    val c = Arke.colors
     var text by remember { mutableStateOf(initialText) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -387,52 +415,49 @@ internal fun PathJumpDialog(
         }
     }
 
-    AlertDialog(
+    ArkeDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("跳转路径") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "当前位置：$currentLocation",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        error = null
-                    },
-                    singleLine = true,
-                    label = { Text("路径") },
-                    isError = error != null,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { submit() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                error?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Text(
-                    text = "支持 /storage/emulated/0/DCIM、内部存储/Download、应用专属目录/Arke，或相对当前目录的 ../文件夹。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        title = "跳转路径",
+        buttons = {
+            ArkeTextButton(text = "取消", onClick = onDismiss, enabled = !busy)
+            ArkePrimaryButton(
+                text = if (busy) "跳转中…" else "跳转",
+                onClick = submit,
+                enabled = !busy && text.isNotBlank(),
+            )
         },
-        confirmButton = {
-            TextButton(onClick = submit, enabled = !busy && text.isNotBlank()) {
-                Text(if (busy) "跳转中…" else "跳转")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
-        },
-    )
+    ) {
+        Text(
+            text = "当前位置：$currentLocation",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = {
+                text = it
+                error = null
+            },
+            singleLine = true,
+            label = { Text("路径") },
+            isError = error != null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { submit() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.danger,
+            )
+        }
+        Text(
+            text = "支持 /storage/emulated/0/DCIM、内部存储/Download、应用专属目录/Arke，或相对当前目录的 ../文件夹。",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.muted,
+        )
+    }
 }

@@ -152,9 +152,10 @@ class PdfOverviewPainter {
         thumb: (Int) -> Bitmap?,
         title: String,
         close: String,
+        accent: Int = ArkePdfPalette.ACCENT_DEFAULT,
     ) {
-        // 底色
-        canvas.drawColor(if (night) 0xFF16181A.toInt() else 0xFFF6F7F8.toInt())
+        // 底色（Arke ground）
+        canvas.drawColor(ArkePdfPalette.ground(night))
 
         // 网格（裁剪到标题栏以下，滚动时不会盖住标题）
         canvas.save()
@@ -163,7 +164,7 @@ class PdfOverviewPainter {
         val last = g.lastVisibleIndex(scrollY, pageCount)
         var i = first
         while (i <= last && i < pageCount) {
-            drawCell(canvas, g, i, scrollY, i == currentPage, night, density, thumb)
+            drawCell(canvas, g, i, scrollY, i == currentPage, night, density, thumb, accent)
             i++
         }
         canvas.restore()
@@ -180,19 +181,19 @@ class PdfOverviewPainter {
         close: String,
     ) {
         text.textSize = density * 17f
-        text.color = if (night) 0xFFECECEC.toInt() else 0xFF1B1B1B.toInt()
+        text.color = ArkePdfPalette.ink(night)
         text.textAlign = Paint.Align.LEFT
         val baseline = g.headerH / 2f - (text.descent() + text.ascent()) / 2f
         canvas.drawText(title, g.padH, baseline, text)
 
         text.textSize = density * 14f
-        text.color = if (night) 0xFF9AA0A6.toInt() else 0xFF6B6B6B.toInt()
+        text.color = ArkePdfPalette.muted(night)
         text.textAlign = Paint.Align.RIGHT
         canvas.drawText(close, g.width - g.padH, baseline, text)
         text.textAlign = Paint.Align.LEFT
 
         // 标题栏下沿的一条 hairline
-        fill.color = if (night) 0x1FFFFFFF else 0x14000000
+        fill.color = ArkePdfPalette.line(night)
         canvas.drawRect(0f, g.headerH - maxOf(1f, density * 0.5f), g.width, g.headerH, fill)
     }
 
@@ -205,6 +206,7 @@ class PdfOverviewPainter {
         night: Boolean,
         density: Float,
         thumb: (Int) -> Bitmap?,
+        accent: Int,
     ) {
         val left = g.cellLeft(index)
         val top = g.cellTop(index) - scrollY + g.headerH
@@ -214,7 +216,7 @@ class PdfOverviewPainter {
 
         // 纸张
         rect.set(left, top, right, bottom)
-        fill.color = if (night) 0xFF22262A.toInt() else 0xFFFFFFFF.toInt()
+        fill.color = ArkePdfPalette.paper(night)
         canvas.drawRoundRect(rect, radius, radius, fill)
 
         val bmp = thumb(index)
@@ -228,7 +230,7 @@ class PdfOverviewPainter {
             // 夜间缩略图已经是反色后的，不再叠蒙层
         } else {
             // 占位：比白纸明显深一点的灰，中间三个小点，一眼看出这张还在生成
-            fill.color = if (night) 0xFF2A3038.toInt() else 0xFFE6EAF1.toInt()
+            fill.color = if (night) 0xFF2C2D31.toInt() else 0xFFE9E9EA.toInt()
             canvas.drawRoundRect(rect, radius, radius, fill)
             fill.color = if (night) 0x33FFFFFF else 0x22000000
             val dotR = maxOf(1.2f, density * 1.4f)
@@ -242,13 +244,13 @@ class PdfOverviewPainter {
 
         // 细边
         stroke.strokeWidth = maxOf(1f, density * 0.7f)
-        stroke.color = if (night) 0x22FFFFFF else 0x1A000000
+        stroke.color = ArkePdfPalette.line(night)
         canvas.drawRoundRect(rect, radius, radius, stroke)
 
         // 当前页：外面再描一圈强调色
         if (current) {
             stroke.strokeWidth = maxOf(2f, density * 1.8f)
-            stroke.color = ACCENT
+            stroke.color = accent
             val out = density * 2.5f
             ring.set(left - out, top - out, right + out, bottom + out)
             canvas.drawRoundRect(ring, radius + out, radius + out, stroke)
@@ -257,17 +259,13 @@ class PdfOverviewPainter {
         // 页码
         text.textSize = density * 11f
         text.textAlign = Paint.Align.CENTER
-        text.color = if (current) ACCENT else if (night) 0xFF8E9296.toInt() else 0xFF9A9A9A.toInt()
+        text.color = if (current) accent else if (night) 0xFF8A8D92.toInt() else 0xFF8C8C8C.toInt()
         val labelCy = bottom + g.labelH / 2f
         val labelBaseline = labelCy - (text.descent() + text.ascent()) / 2f
         canvas.drawText((index + 1).toString(), left + g.cellW / 2f, labelBaseline, text)
         text.textAlign = Paint.Align.LEFT
     }
 
-    companion object {
-        /** 强调色（当前页描边与页码）。 */
-        private const val ACCENT = 0xFF4A9BF5.toInt()
-    }
 }
 
 /**

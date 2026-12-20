@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,11 +49,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.arke.android.R
 import com.arke.android.core.TrashItem
+import com.arke.android.ui.icons.ArkeNameIcon
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkeDialog
+import com.arke.android.ui.theme.ArkeHairline
+import com.arke.android.ui.theme.ArkePaper
+import com.arke.android.ui.theme.ArkePrimaryButton
+import com.arke.android.ui.theme.ArkeTextButton
 import java.util.Date
 import kotlinx.coroutines.launch
 
@@ -77,26 +89,34 @@ fun TrashScreen(
         }
     }
 
+    val c = Arke.colors
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.ground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = c.ground,
+                    navigationIconContentColor = c.ink,
+                    actionIconContentColor = c.ink,
+                    titleContentColor = c.ink,
                 ),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_arrow_left),
+                            contentDescription = "返回",
+                            tint = c.ink,
+                        )
                     }
                 },
                 title = {
                     Column {
-                        Text("回收站", style = MaterialTheme.typography.titleMedium)
+                        Text("回收站", style = MaterialTheme.typography.titleMedium, color = c.ink)
                         Text(
                             text = "Android/data/com.arke.android/files/ArkeTrash",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = c.muted,
                             maxLines = 1,
                             overflow = TextOverflow.MiddleEllipsis,
                         )
@@ -105,7 +125,11 @@ fun TrashScreen(
                 actions = {
                     if (state.items.isNotEmpty()) {
                         IconButton(onClick = { confirmClear = true }) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = "清空回收站")
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arke_trash),
+                                contentDescription = "清空回收站",
+                                tint = c.ink,
+                            )
                         }
                     }
                 },
@@ -115,43 +139,51 @@ fun TrashScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .padding(horizontal = 4.dp, vertical = 3.dp),
         ) {
-            when {
-                state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-
-                state.items.isEmpty() -> Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 36.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(56.dp),
-                    )
-                    Text("回收站是空的", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "在文件列表里长按多选，删除的项目会先放到这里，可以还原。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.items, key = { it.key }) { item ->
-                        TrashRow(
-                            item = item,
-                            onRestore = { viewModel.restore(item) },
-                            onDelete = { pendingDelete = item },
+            ArkePaper(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when {
+                        state.loading -> CircularProgressIndicator(
+                            color = c.signal,
+                            modifier = Modifier.align(Alignment.Center),
                         )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 20.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
+
+                        state.items.isEmpty() -> Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 36.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arke_trash),
+                                contentDescription = null,
+                                tint = c.subtle,
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Text("回收站是空的", style = MaterialTheme.typography.titleSmall, color = c.ink)
+                            Text(
+                                text = "在文件列表里长按多选，删除的项目会先放到这里，可以还原。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                        ) {
+                            items(state.items, key = { it.key }) { item ->
+                                TrashRow(
+                                    item = item,
+                                    onRestore = { viewModel.restore(item) },
+                                    onDelete = { pendingDelete = item },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -159,102 +191,112 @@ fun TrashScreen(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        ArkeDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("清空回收站？") },
-            text = { Text("将永久删除回收站里的 ${state.items.size} 项，无法恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    viewModel.clearAll()
-                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+            title = "清空回收站？",
+            subtitle = "将永久删除回收站里的 ${state.items.size} 项，无法恢复。",
+            buttons = {
+                ArkeTextButton(text = "取消", onClick = { confirmClear = false })
+                ArkePrimaryButton(
+                    text = "清空",
+                    danger = true,
+                    onClick = {
+                        confirmClear = false
+                        viewModel.clearAll()
+                    },
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
         )
     }
 
     pendingDelete?.let { item ->
-        AlertDialog(
+        ArkeDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("永久删除？") },
-            text = { Text("「${item.name}」将被永久删除，无法恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingDelete = null
-                    viewModel.deleteForever(item)
-                }) { Text("永久删除", color = MaterialTheme.colorScheme.error) }
+            title = "永久删除？",
+            subtitle = "「${item.name}」将被永久删除，无法恢复。",
+            buttons = {
+                ArkeTextButton(text = "取消", onClick = { pendingDelete = null })
+                ArkePrimaryButton(
+                    text = "永久删除",
+                    danger = true,
+                    onClick = {
+                        pendingDelete = null
+                        viewModel.deleteForever(item)
+                    },
+                )
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
         )
     }
 
     state.busy?.let { title ->
-        AlertDialog(
+        ArkeDialog(
             onDismissRequest = {},
-            title = { Text("请稍候") },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Text(title, style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {},
-        )
+            title = "请稍候",
+            buttons = {},
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                    color = c.signal,
+                )
+                Spacer(Modifier.width(14.dp))
+                Text(title, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+            }
+        }
     }
 }
 
 @Composable
 private fun TrashRow(item: TrashItem, onRestore: () -> Unit, onDelete: () -> Unit) {
+    val c = Arke.colors
     val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            .padding(horizontal = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.size(40.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (item.isDirectory) Icons.Filled.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            ArkeNameIcon(
+                name = item.name,
+                isDirectory = item.isDirectory,
+                size = 30.dp,
+            )
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.name,
                 style = MaterialTheme.typography.bodyLarge,
+                color = c.ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle(item, context),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = c.muted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         IconButton(onClick = onRestore) {
             Icon(
-                Icons.Filled.RestoreFromTrash,
+                painter = painterResource(R.drawable.ic_arke_restore),
                 contentDescription = "还原",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = c.signal,
+                modifier = Modifier.size(20.dp),
             )
         }
         IconButton(onClick = onDelete) {
             Icon(
-                Icons.Filled.DeleteForever,
+                painter = painterResource(R.drawable.ic_arke_trash),
                 contentDescription = "永久删除",
-                tint = MaterialTheme.colorScheme.error,
+                tint = c.danger,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

@@ -1,6 +1,7 @@
 package com.arke.android.ui.browser
 
 import android.text.format.Formatter
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -31,7 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,11 @@ import com.arke.android.core.RenamePlan
 import com.arke.android.core.RenameRule
 import com.arke.android.core.extensionOf
 import com.arke.android.core.planBatchRename
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkeDialog
+import com.arke.android.ui.theme.ArkePrimaryButton
+import com.arke.android.ui.theme.ArkeSecondaryButton
+import com.arke.android.ui.theme.ArkeTextButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,24 +61,30 @@ internal data class BatchTargets(val entries: List<Entry>, val reservedNames: Se
 /** 粘贴遇到同名项时的询问框：保留两者 / 覆盖 / 跳过 / 取消剩余；可勾选后续沿用。 */
 @Composable
 internal fun ConflictDialog(prompt: ConflictPrompt, onAnswer: (ConflictDecision?, Boolean) -> Unit) {
+    val c = Arke.colors
     var applyAll by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = { onAnswer(null, false) }) {
-        Surface(shape = RoundedCornerShape(20.dp), tonalElevation = 6.dp) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = c.overlay,
+            border = BorderStroke(1.dp, c.line),
+            shadowElevation = 6.dp,
+        ) {
             Column(
                 modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("目标位置已有同名项目", style = MaterialTheme.typography.titleMedium)
+                Text("目标位置已有同名项目", style = MaterialTheme.typography.titleMedium, color = c.ink)
                 Text(
                     text = "「${prompt.entryName}」已存在（第 ${prompt.index}/${prompt.total} 项）。要如何处理？",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
                 )
                 if (prompt.existingIsDirectory) {
                     Text(
                         text = "已有的同名项目是文件夹，选「覆盖」会连同里面的内容一起删除。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = c.danger,
                     )
                 }
                 Row(
@@ -77,32 +92,31 @@ internal fun ConflictDialog(prompt: ConflictPrompt, onAnswer: (ConflictDecision?
                     modifier = Modifier.clickable { applyAll = !applyAll },
                 ) {
                     Checkbox(checked = applyAll, onCheckedChange = { applyAll = it })
-                    Text("后续冲突都这样处理", style = MaterialTheme.typography.bodyMedium)
+                    Text("后续冲突都这样处理", style = MaterialTheme.typography.bodyMedium, color = c.ink)
                 }
                 Spacer(Modifier.height(2.dp))
-                Button(
+                ArkePrimaryButton(
+                    text = "保留两者（自动加序号）",
                     onClick = { onAnswer(ConflictDecision.KEEP_BOTH, applyAll) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("保留两者（自动加序号）") }
-                Button(
+                )
+                ArkeSecondaryButton(
+                    text = "覆盖已有项目",
                     onClick = { onAnswer(ConflictDecision.OVERWRITE, applyAll) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) { Text("覆盖已有项目") }
-                Button(
+                    danger = true,
+                )
+                ArkeSecondaryButton(
+                    text = "跳过这一项",
                     onClick = { onAnswer(ConflictDecision.SKIP, applyAll) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) { Text("跳过这一项") }
-                TextButton(onClick = { onAnswer(null, false) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("取消剩余操作", color = MaterialTheme.colorScheme.error)
-                }
+                )
+                ArkeTextButton(
+                    text = "取消剩余操作",
+                    onClick = { onAnswer(null, false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    danger = true,
+                )
             }
         }
     }
@@ -116,6 +130,7 @@ internal fun BatchRenameDialog(
     onDismiss: () -> Unit,
     onConfirm: (RenamePlan) -> Unit,
 ) {
+    val c = Arke.colors
     var numberedMode by remember { mutableStateOf(true) }
     var prefix by remember { mutableStateOf("") }
     var startText by remember { mutableStateOf("1") }
@@ -134,107 +149,122 @@ internal fun BatchRenameDialog(
         RenameRule.Replace(findText, replaceText)
     }
     val plan = remember(entries, rule, reservedNames) { planBatchRename(entries, rule, reservedNames) }
-    AlertDialog(
+    ArkeDialog(
         onDismissRequest = onDismiss,
-        title = { Text("批量重命名（${entries.size} 项）") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = numberedMode, onClick = { numberedMode = true }, label = { Text("加序号") })
-                    FilterChip(selected = !numberedMode, onClick = { numberedMode = false }, label = { Text("查找替换") })
-                }
-                if (numberedMode) {
-                    OutlinedTextField(
-                        value = prefix,
-                        onValueChange = { prefix = it },
-                        singleLine = true,
-                        label = { Text("前缀") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = startText,
-                            onValueChange = { startText = it.filter { ch -> ch.isDigit() }.take(6) },
-                            singleLine = true,
-                            label = { Text("起始序号") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = digitsText,
-                            onValueChange = { digitsText = it.filter { ch -> ch.isDigit() }.take(1) },
-                            singleLine = true,
-                            label = { Text("位数") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { keepExtension = !keepExtension },
-                    ) {
-                        Checkbox(checked = keepExtension, onCheckedChange = { keepExtension = it })
-                        Text("保留原扩展名", style = MaterialTheme.typography.bodyMedium)
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = findText,
-                        onValueChange = { findText = it },
-                        singleLine = true,
-                        label = { Text("查找") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = replaceText,
-                        onValueChange = { replaceText = it },
-                        singleLine = true,
-                        label = { Text("替换为（可留空）") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Text(
-                    text = "预览",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                plan.previews.take(4).forEach { preview ->
-                    Text(
-                        text = if (preview.changed) {
-                            "${preview.entry.name} → ${preview.newName}"
-                        } else {
-                            "${preview.entry.name}（不变）"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (plan.previews.size > 4) {
-                    Text(
-                        text = "… 还有 ${plan.previews.size - 4} 项",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (plan.error != null) {
-                    Text(plan.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                } else if (!numberedMode && findText.isEmpty()) {
-                    Text(
-                        text = "输入要查找的文字",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(plan) },
+        title = "批量重命名（${entries.size} 项）",
+        buttons = {
+            ArkeTextButton(text = "取消", onClick = onDismiss)
+            ArkePrimaryButton(
+                text = "重命名 ${plan.changedCount} 项",
                 enabled = plan.error == null && plan.changedCount > 0,
-            ) { Text("重命名 ${plan.changedCount} 项") }
+                onClick = { onConfirm(plan) },
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = numberedMode,
+                onClick = { numberedMode = true },
+                label = { Text("加序号") },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = c.signalWash,
+                ),
+            )
+            FilterChip(
+                selected = !numberedMode,
+                onClick = { numberedMode = false },
+                label = { Text("查找替换") },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = c.signalWash,
+                ),
+            )
+        }
+        if (numberedMode) {
+            OutlinedTextField(
+                value = prefix,
+                onValueChange = { prefix = it },
+                singleLine = true,
+                label = { Text("前缀") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = startText,
+                    onValueChange = { startText = it.filter { ch -> ch.isDigit() }.take(6) },
+                    singleLine = true,
+                    label = { Text("起始序号") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = digitsText,
+                    onValueChange = { digitsText = it.filter { ch -> ch.isDigit() }.take(1) },
+                    singleLine = true,
+                    label = { Text("位数") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { keepExtension = !keepExtension },
+            ) {
+                Checkbox(checked = keepExtension, onCheckedChange = { keepExtension = it })
+                Text("保留原扩展名", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+            }
+        } else {
+            OutlinedTextField(
+                value = findText,
+                onValueChange = { findText = it },
+                singleLine = true,
+                label = { Text("查找") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = replaceText,
+                onValueChange = { replaceText = it },
+                singleLine = true,
+                label = { Text("替换为（可留空）") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(
+            text = "预览",
+            style = MaterialTheme.typography.labelMedium,
+            color = c.muted,
+        )
+        plan.previews.take(4).forEach { preview ->
+            Text(
+                text = if (preview.changed) {
+                    "${preview.entry.name} → ${preview.newName}"
+                } else {
+                    "${preview.entry.name}（不变）"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = c.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (plan.previews.size > 4) {
+            Text(
+                text = "… 还有 ${plan.previews.size - 4} 项",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
+            )
+        }
+        if (plan.error != null) {
+            Text(plan.error, style = MaterialTheme.typography.bodySmall, color = c.danger)
+        } else if (!numberedMode && findText.isEmpty()) {
+            Text(
+                text = "输入要查找的文字",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
+            )
+        }
+    }
 }
 
 private sealed interface PropertiesState {
@@ -248,6 +278,7 @@ private sealed interface PropertiesState {
 @Composable
 internal fun PropertiesDialog(entry: Entry, viewModel: BrowserViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val c = Arke.colors
     var state by remember(entry.node.key) { mutableStateOf<PropertiesState>(PropertiesState.Computing) }
     var progressBytes by remember(entry.node.key) { mutableStateOf(0L) }
     var progressCount by remember(entry.node.key) { mutableStateOf(0L) }
@@ -273,94 +304,107 @@ internal fun PropertiesDialog(entry: Entry, viewModel: BrowserViewModel, onDismi
             }
         }
     }
-    AlertDialog(
+    ArkeDialog(
         onDismissRequest = onDismiss,
-        title = { Text("属性") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PropertyText("名称", entry.name)
-                PropertyText("位置", viewModel.describeLocation(entry))
-                PropertyText("类型", propertyTypeLabel(entry))
-                if (entry.isDirectory) {
-                    entry.modifiedAt?.let { PropertyText("修改时间", formatFullTime(it)) }
-                    when (val s = state) {
-                        is PropertiesState.Computing -> {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text(
-                                text = "正在统计内容… 已扫描 $progressCount 项",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+        title = "属性",
+        buttons = {
+            ArkePrimaryButton(text = "关闭", onClick = onDismiss)
+        },
+    ) {
+        PropertyText("名称", entry.name)
+        PropertyText("位置", viewModel.describeLocation(entry))
+        PropertyText("类型", propertyTypeLabel(entry))
+        if (entry.isDirectory) {
+            entry.modifiedAt?.let { PropertyText("修改时间", formatFullTime(it)) }
+            when (val s = state) {
+                is PropertiesState.Computing -> {
+                    LinearProgressIndicator(
+                        color = c.signal,
+                        trackColor = c.wash,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "正在统计内容… 已扫描 $progressCount 项",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.muted,
+                    )
+                }
 
-                        is PropertiesState.Folder -> {
-                            PropertyText("包含", "${s.count} 项")
-                            PropertyText("合计大小", Formatter.formatShortFileSize(context, s.bytes))
-                        }
+                is PropertiesState.Folder -> {
+                    PropertyText("包含", "${s.count} 项")
+                    PropertyText("合计大小", Formatter.formatShortFileSize(context, s.bytes))
+                }
 
-                        is PropertiesState.Failed -> Text(
-                            text = "统计失败：${s.message}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                is PropertiesState.Failed -> Text(
+                    text = "统计失败：${s.message}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.danger,
+                )
+
+                is PropertiesState.Sha -> Unit
+            }
+        } else {
+            entry.sizeBytes?.let { PropertyText("大小", Formatter.formatShortFileSize(context, it)) }
+            entry.modifiedAt?.let { PropertyText("修改时间", formatFullTime(it)) }
+            when (val s = state) {
+                is PropertiesState.Computing -> {
+                    PropertyTextLabel("SHA-256")
+                    val total = entry.sizeBytes ?: 0L
+                    if (total > 0) {
+                        LinearProgressIndicator(
+                            progress = { (progressBytes.toFloat() / total).coerceIn(0f, 1f) },
+                            color = c.signal,
+                            trackColor = c.wash,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-
-                        is PropertiesState.Sha -> Unit
-                    }
-                } else {
-                    entry.sizeBytes?.let { PropertyText("大小", Formatter.formatShortFileSize(context, it)) }
-                    entry.modifiedAt?.let { PropertyText("修改时间", formatFullTime(it)) }
-                    when (val s = state) {
-                        is PropertiesState.Computing -> {
-                            PropertyTextLabel("SHA-256")
-                            val total = entry.sizeBytes ?: 0L
-                            if (total > 0) {
-                                LinearProgressIndicator(
-                                    progress = { (progressBytes.toFloat() / total).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Text(
-                                    text = "正在计算 ${(progressBytes * 100 / total).coerceIn(0, 100)}%",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                Text(
-                                    text = "正在计算…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        is PropertiesState.Sha -> {
-                            PropertyTextLabel("SHA-256")
-                            SelectionContainer {
-                                Text(s.value, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-
-                        is PropertiesState.Failed -> Text(
-                            text = "SHA-256 计算失败：${s.message}",
+                        Text(
+                            text = "正在计算 ${(progressBytes * 100 / total).coerceIn(0, 100)}%",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = c.muted,
                         )
-
-                        is PropertiesState.Folder -> Unit
+                    } else {
+                        LinearProgressIndicator(
+                            color = c.signal,
+                            trackColor = c.wash,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = "正在计算…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.muted,
+                        )
                     }
                 }
+
+                is PropertiesState.Sha -> {
+                    PropertyTextLabel("SHA-256")
+                    SelectionContainer {
+                        Text(
+                            s.value,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = c.ink,
+                        )
+                    }
+                }
+
+                is PropertiesState.Failed -> Text(
+                    text = "SHA-256 计算失败：${s.message}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.danger,
+                )
+
+                is PropertiesState.Folder -> Unit
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
+        }
+    }
 }
 
 @Composable
 private fun PropertyTextLabel(label: String) {
     Text(
         text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium,
+        color = Arke.colors.muted,
     )
 }
 
@@ -369,7 +413,7 @@ private fun PropertyText(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         PropertyTextLabel(label)
         SelectionContainer {
-            Text(value, style = MaterialTheme.typography.bodyMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = Arke.colors.ink)
         }
     }
 }

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,13 +54,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,11 +80,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -93,10 +96,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import androidx.core.view.WindowCompat
+import com.arke.android.R
+import com.arke.android.core.AppSettings
 import com.arke.android.core.Entry
 import com.arke.android.core.LocalNode
 import com.arke.android.core.SafNode
 import com.arke.android.core.StorageNode
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkeAccent
+import com.arke.android.ui.theme.ArkeDialog
+import com.arke.android.ui.theme.ArkeHairline
+import com.arke.android.ui.theme.ArkePrimaryButton
+import com.arke.android.ui.theme.ArkeTextButton
+import com.arke.android.ui.theme.buildArkeColors
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -241,11 +253,31 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val isNight = nightMode != QingYuePdfPrefs.NIGHT_OFF
-    val bgColor = if (isNight) Color(0xFF0F1216) else Color(0xFFF2F6FC)
-    val barColor = if (isNight) Color(0xE61E2226) else Color(0xF2FFFFFF)
-    val fgColor = if (isNight) Color(0xFFECECEC) else Color(0xFF1B1B1B)
-    val fgMuted = if (isNight) Color(0xFF9AA0A6) else Color(0xFF6B6B6B)
-    val accent = Color(0xFF4A9BF5)
+    val appTheme = Arke.colors
+    val accentId = remember { AppSettings(context).accent }
+    // 阅读器的夜间模式只影响 PDF 渲染；界面配色跟随 Arke 主题（应用是深色主题时直接用深色语义色，
+    // 或在浅色主题下开了夜间模式时切到 Arke 深色语义色），强调色换成用户选择的 Arke 强调色。
+    val palette = if (isNight && !appTheme.dark) {
+        buildArkeColors(true, ArkeAccent.byId(accentId))
+    } else {
+        appTheme
+    }
+    val bgColor = palette.ground
+    val barColor = palette.overlay.copy(alpha = 0.95f)
+    val fgColor = palette.ink
+    val fgMuted = palette.muted
+    val accent = palette.signal
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = palette.ink,
+        unfocusedTextColor = palette.ink,
+        focusedBorderColor = palette.signal,
+        unfocusedBorderColor = palette.lineStrong,
+        focusedLabelColor = palette.signal,
+        unfocusedLabelColor = palette.muted,
+        cursorColor = palette.signal,
+        errorBorderColor = palette.danger,
+        errorLabelColor = palette.danger,
+    )
 
     fun closeOverview() {
         showOverview = false
@@ -302,12 +334,12 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
     }
 
     // 状态栏图标深浅跟随夜间模式
-    DisposableEffect(nightMode, activity) {
+    DisposableEffect(nightMode, palette.dark, activity) {
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         if (controller != null) {
-            controller.isAppearanceLightStatusBars = !isNight
-            controller.isAppearanceLightNavigationBars = !isNight
+            controller.isAppearanceLightStatusBars = !palette.dark
+            controller.isAppearanceLightNavigationBars = !palette.dark
         }
         onDispose {}
     }
@@ -320,6 +352,7 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                     val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                     setMemoryClass(am?.memoryClass ?: 128)
                     setNightMode(nightMode)
+                    setBackdropColor(palette.ground.toArgb())
                     setPdfListener(object : QingYuePdfView.PdfListener {
                         override fun onReady(count: Int) {
                             ready = true
@@ -387,6 +420,7 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
             update = { view ->
                 view.setTopInset(topInsetPx)
                 view.setFastBarInset(topInsetPx)
+                view.setBackdropColor(palette.ground.toArgb())
                 if (view.nightModeValue() != nightMode) view.setNightMode(nightMode)
             },
             onRelease = { view ->
@@ -426,7 +460,7 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                     modifier = Modifier.padding(32.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        painter = painterResource(R.drawable.ic_arke_info),
                         contentDescription = null,
                         tint = fgMuted,
                         modifier = Modifier.size(40.dp),
@@ -436,7 +470,7 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                         color = fgColor,
                         textAlign = TextAlign.Center,
                     )
-                    TextButton(onClick = onClose) { Text("返回") }
+                    ArkeTextButton(text = "返回", onClick = onClose)
                 }
             }
         }
@@ -473,15 +507,16 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                     .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 0.dp)
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = barColor,
+                border = BorderStroke(1.dp, palette.line),
                 shadowElevation = 3.dp,
                 tonalElevation = 0.dp,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            painter = painterResource(R.drawable.ic_arke_arrow_left),
                             contentDescription = "返回",
                             tint = fgColor,
                         )
@@ -495,7 +530,11 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { openOverview() }) {
-                        Icon(Icons.Filled.GridView, contentDescription = "页面总览", tint = fgMuted)
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_view_grid),
+                            contentDescription = "页面总览",
+                            tint = fgMuted,
+                        )
                     }
                     IconButton(onClick = { toggleNight() }) {
                         val icon = when (nightMode) {
@@ -506,7 +545,11 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                         Icon(icon, contentDescription = "夜间模式", tint = fgMuted)
                     }
                     IconButton(onClick = { showMore = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = fgMuted)
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_more),
+                            contentDescription = "更多",
+                            tint = fgMuted,
+                        )
                     }
                 }
             }
@@ -519,8 +562,9 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = barColor,
+                border = BorderStroke(1.dp, palette.line),
                 shadowElevation = 3.dp,
                 tonalElevation = 0.dp,
             ) {
@@ -541,8 +585,8 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                         index = zoomStep,
                         steps = ZOOM_STEPS.size,
                         accent = accent,
-                        trackColor = if (isNight) Color(0xFF353C46) else Color(0xFFE4EAF3),
-                        ringColor = if (isNight) Color(0xFF1E2226) else Color.White,
+                        trackColor = palette.ink.copy(alpha = 0.12f),
+                        ringColor = palette.overlay,
                         onIndexChange = ::applyZoomIndex,
                     )
                     ZoomStepButton(
@@ -566,13 +610,13 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                             .padding(horizontal = 8.dp)
                             .width(1.dp)
                             .height(18.dp)
-                            .background(if (isNight) Color(0xFF3A424D) else Color(0xFFE3E9F2)),
+                            .background(palette.line),
                     )
                     Box(
                         modifier = Modifier
                             .height(28.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isNight) Color(0xFF22303F) else Color(0xFFEAF2FE))
+                            .background(palette.signalWash)
                             .clickable(enabled = pageCount > 0) { jumpOpen = true }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
@@ -604,9 +648,10 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                         .padding(top = 60.dp, end = 12.dp)
                         .width(280.dp)
                         .clickable(enabled = true, onClick = {}),
-                    shape = RoundedCornerShape(16.dp),
-                    color = barColor,
-                    shadowElevation = 10.dp,
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.overlay,
+                    border = BorderStroke(1.dp, palette.line),
+                    shadowElevation = 8.dp,
                     tonalElevation = 0.dp,
                 ) {
                     Column(
@@ -687,11 +732,11 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                             pdfView?.setZoomLocked(zoomLocked)
                             showMore = false
                         }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        ArkeHairline(modifier = Modifier.padding(vertical = 4.dp))
                         MoreRow(
                             icon = Icons.Filled.Close,
                             label = "关闭文档",
-                            tint = Color(0xFFE0524D),
+                            tint = palette.danger,
                         ) {
                             showMore = false
                             onClose()
@@ -708,6 +753,7 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                 factory = { ctx ->
                     QingYuePdfOverviewView(ctx).apply {
                         setTopInset(statusTopPx)
+                        setAccent(accent.toArgb())
                         setListener(object : QingYuePdfOverviewView.Listener {
                             override fun onPickPage(page0: Int) {
                                 pdfView?.jumpToPage(page0)
@@ -724,6 +770,7 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                 },
                 update = { view ->
                     view.setTopInset(statusTopPx)
+                    view.setAccent(accent.toArgb())
                     view.setNightMode(nightMode != QingYuePdfPrefs.NIGHT_OFF)
                 },
                 onRelease = { view ->
@@ -746,151 +793,151 @@ fun QingYuePdfReader(entry: Entry, onClose: () -> Unit) {
                     jumpOpen = false
                 }
             }
-            AlertDialog(
+            ArkeDialog(
                 onDismissRequest = { jumpOpen = false },
-                title = { Text("跳页") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = { text ->
-                                input = text.filter { it.isDigit() }.take(6)
-                                error = null
-                            },
-                            singleLine = true,
-                            label = { Text("页码（1 – $pageCount）") },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
-                            isError = error != null,
-                        )
-                        if (error != null) {
-                            Text(
-                                text = error.orEmpty(),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                title = "跳页",
+                buttons = {
+                    ArkeTextButton(text = "取消", onClick = { jumpOpen = false })
+                    ArkePrimaryButton(text = "跳转", onClick = { submit() })
                 },
-                confirmButton = {
-                    TextButton(onClick = { submit() }) { Text("跳转") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { jumpOpen = false }) { Text("取消") }
-                },
-            )
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { text ->
+                        input = text.filter { it.isDigit() }.take(6)
+                        error = null
+                    },
+                    singleLine = true,
+                    label = { Text("页码（1 – $pageCount）") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    isError = error != null,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error != null) {
+                    Text(
+                        text = error.orEmpty(),
+                        color = palette.danger,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
 
         // ───── 添加书签：命名 ─────
         bookmarkNamePage?.let { page ->
             var name by remember(page) { mutableStateOf("第 ${page + 1} 页") }
-            AlertDialog(
+            ArkeDialog(
                 onDismissRequest = { bookmarkNamePage = null },
-                title = { Text("添加书签") },
-                text = {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        singleLine = true,
-                        label = { Text("书签名称") },
+                title = "添加书签",
+                buttons = {
+                    ArkeTextButton(text = "取消", onClick = { bookmarkNamePage = null })
+                    ArkePrimaryButton(
+                        text = "确定",
+                        onClick = {
+                            val finalName = name.trim().ifEmpty { "第 ${page + 1} 页" }
+                            val updated = marks.toMutableList()
+                            PdfBookmarks.add(updated, page, finalName)
+                            marks = updated
+                            prefs.setBookmarks(docKey, updated)
+                            bookmarkNamePage = null
+                        },
                     )
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val finalName = name.trim().ifEmpty { "第 ${page + 1} 页" }
-                        val updated = marks.toMutableList()
-                        PdfBookmarks.add(updated, page, finalName)
-                        marks = updated
-                        prefs.setBookmarks(docKey, updated)
-                        bookmarkNamePage = null
-                    }) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { bookmarkNamePage = null }) { Text("取消") }
-                },
-            )
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("书签名称") },
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         // ───── 书签列表 ─────
         if (bookmarkListOpen) {
-            AlertDialog(
+            ArkeDialog(
                 onDismissRequest = { bookmarkListOpen = false },
-                title = { Text("书签列表") },
-                text = {
-                    if (marks.isEmpty()) {
-                        Text(
-                            text = "还没有书签。在「更多」里可以为当前页添加书签。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                            marks.forEach { mark ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                pdfView?.jumpToPage(mark.page)
-                                                bookmarkListOpen = false
-                                            },
-                                            onLongClick = { bookmarkDeleteMark = mark },
-                                        )
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "${mark.page + 1}",
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.width(42.dp),
-                                    )
-                                    Text(
-                                        text = mark.name.ifEmpty { "第 ${mark.page + 1} 页" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    IconButton(onClick = { bookmarkDeleteMark = mark }) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Delete,
-                                            contentDescription = "删除书签",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                HorizontalDivider()
+                title = "书签列表",
+                buttons = {
+                    ArkeTextButton(text = "关闭", onClick = { bookmarkListOpen = false })
+                },
+            ) {
+                if (marks.isEmpty()) {
+                    Text(
+                        text = "还没有书签。在「更多」里可以为当前页添加书签。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                    )
+                } else {
+                    marks.forEachIndexed { index, mark ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        pdfView?.jumpToPage(mark.page)
+                                        bookmarkListOpen = false
+                                    },
+                                    onLongClick = { bookmarkDeleteMark = mark },
+                                )
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${mark.page + 1}",
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.signal,
+                                modifier = Modifier.width(42.dp),
+                            )
+                            Text(
+                                text = mark.name.ifEmpty { "第 ${mark.page + 1} 页" },
+                                color = palette.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { bookmarkDeleteMark = mark }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arke_trash),
+                                    contentDescription = "删除书签",
+                                    tint = palette.muted,
+                                )
                             }
                         }
+                        if (index < marks.lastIndex) ArkeHairline()
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { bookmarkListOpen = false }) { Text("关闭") }
-                },
-            )
+                }
+            }
         }
 
         // ───── 删除书签确认 ─────
         bookmarkDeleteMark?.let { mark ->
             val markName = mark.name.ifEmpty { "第 ${mark.page + 1} 页" }
-            AlertDialog(
+            ArkeDialog(
                 onDismissRequest = { bookmarkDeleteMark = null },
-                title = { Text("删除书签") },
-                text = { Text("确定删除「$markName」吗？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val updated = marks.toMutableList()
-                        PdfBookmarks.remove(updated, mark.page)
-                        marks = updated
-                        prefs.setBookmarks(docKey, updated)
-                        bookmarkDeleteMark = null
-                    }) { Text("删除", color = MaterialTheme.colorScheme.error) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { bookmarkDeleteMark = null }) { Text("取消") }
+                title = "删除书签",
+                subtitle = "确定删除「$markName」吗？",
+                buttons = {
+                    ArkeTextButton(text = "取消", onClick = { bookmarkDeleteMark = null })
+                    ArkePrimaryButton(
+                        text = "删除",
+                        danger = true,
+                        onClick = {
+                            val updated = marks.toMutableList()
+                            PdfBookmarks.remove(updated, mark.page)
+                            marks = updated
+                            prefs.setBookmarks(docKey, updated)
+                            bookmarkDeleteMark = null
+                        },
+                    )
                 },
             )
         }
@@ -928,7 +975,7 @@ private fun MoreRow(
         if (checked) {
             Text(
                 text = "当前",
-                color = MaterialTheme.colorScheme.primary,
+                color = Arke.colors.signal,
                 style = MaterialTheme.typography.labelSmall,
             )
         }

@@ -21,6 +21,31 @@ import android.widget.Scroller
  *
  * 子类只需给出 zoom=1 时的内容尺寸，并用 zoom=1 坐标实现 [onDrawContent]。
  */
+/**
+ * 轻阅阅读器派生界面的默认配色：对齐原版 Arke 的 ground / 纸面语义色。
+ * 真正显示时由 Compose 侧通过 [PdfZoomScrollView.setBackdropColor] 等接口注入当前主题色；
+ * 这里的常量只作为原生 View 单独绘制时的兜底。
+ */
+internal object ArkePdfPalette {
+    const val GROUND_LIGHT = 0xFFF3F3F3.toInt()
+    const val GROUND_DARK = 0xFF101012.toInt()
+    const val PAPER_LIGHT = 0xFFFFFFFF.toInt()
+    const val PAPER_DARK = 0xFF222326.toInt()
+    const val INK_LIGHT = 0xFF1B1B1B.toInt()
+    const val INK_DARK = 0xFFCDD0D5.toInt()
+    const val MUTED_LIGHT = 0xFF6B6B6B.toInt()
+    const val MUTED_DARK = 0xFF8A8D92.toInt()
+    const val LINE_LIGHT = 0x1A000000
+    const val LINE_DARK = 0x14FFFFFF
+    const val ACCENT_DEFAULT = 0xFFC2410C.toInt()
+
+    fun ground(night: Boolean): Int = if (night) GROUND_DARK else GROUND_LIGHT
+    fun paper(night: Boolean): Int = if (night) PAPER_DARK else PAPER_LIGHT
+    fun ink(night: Boolean): Int = if (night) INK_DARK else INK_LIGHT
+    fun muted(night: Boolean): Int = if (night) MUTED_DARK else MUTED_LIGHT
+    fun line(night: Boolean): Int = if (night) LINE_DARK else LINE_LIGHT
+}
+
 abstract class PdfZoomScrollView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -89,8 +114,16 @@ abstract class PdfZoomScrollView @JvmOverloads constructor(
 
     protected open fun onContentLongPress(contentX: Float, contentY: Float) {}
 
-    protected open fun backgroundColor(): Int =
-        if (night) 0xFF0F1216.toInt() else 0xFFF2F6FC.toInt()
+    private var backdropColor: Int? = null
+
+    /** 由 Compose 侧传入当前主题的纸面底色（Arke ground / 夜间 PDF 底色）。 */
+    fun setBackdropColor(color: Int) {
+        if (backdropColor == color) return
+        backdropColor = color
+        invalidate()
+    }
+
+    protected open fun backgroundColor(): Int = backdropColor ?: ArkePdfPalette.ground(night)
 
     // ------------------------------------------------------------ 对外 API
 

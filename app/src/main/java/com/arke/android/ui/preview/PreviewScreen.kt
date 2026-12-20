@@ -35,19 +35,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -73,10 +72,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.arke.android.R
 import com.arke.android.core.AppSettings
 import com.arke.android.core.Entry
 import com.arke.android.core.FileKind
@@ -88,6 +89,9 @@ import com.arke.android.core.extensionOf
 import com.arke.android.core.fileKindOf
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.ui.preview.pdf.QingYuePdfReader
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkePrimaryButton
+import com.arke.android.ui.theme.ArkeTextButton
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -127,17 +131,24 @@ fun PreviewScreen(
     var subtitle by remember(entry.node.key) { mutableStateOf(subtitleOf(context, entry)) }
 
     BackHandler(onBack = onClose)
+    val c = Arke.colors
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.ground,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = c.ground,
+                    titleContentColor = c.ink,
+                    navigationIconContentColor = c.ink,
                 ),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_arrow_left),
+                            contentDescription = "返回",
+                            tint = c.ink,
+                        )
                     }
                 },
                 title = {
@@ -145,13 +156,14 @@ fun PreviewScreen(
                         Text(
                             text = entry.name,
                             style = MaterialTheme.typography.titleMedium,
+                            color = c.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = c.muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -242,7 +254,7 @@ private fun HtmlPreview(entry: Entry, render: (String, ByteArray) -> String) {
     when {
         error != null -> MessageState("预览失败：$error")
         html == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = Arke.colors.signal)
         }
 
         else -> HtmlWebView(html = html.orEmpty(), modifier = Modifier.fillMaxSize())
@@ -303,7 +315,7 @@ private fun ImagePreview(entry: Entry, onSubtitle: (String) -> Unit) {
 
             bitmap == null -> CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
-                color = MaterialTheme.colorScheme.primary,
+                color = Arke.colors.signal,
             )
 
             else -> {
@@ -403,7 +415,7 @@ private fun EpubPreview(entry: Entry, onSubtitle: (String) -> Unit) {
 
     when {
         !done -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = Arke.colors.signal)
         }
 
         error != null -> MessageState("读取 EPUB 失败：$error")
@@ -497,6 +509,7 @@ private fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
     var duration by remember(uri) { mutableStateOf(0) }
     var position by remember(uri) { mutableStateOf(0) }
     var error by remember(uri) { mutableStateOf<String?>(null) }
+    val c = Arke.colors
 
     val player = remember(uri) {
         MediaPlayer().apply {
@@ -549,14 +562,14 @@ private fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
         Spacer(Modifier.height(32.dp))
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
+            color = c.signalWash,
             modifier = Modifier.size(120.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Filled.MusicNote,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = c.signal,
                     modifier = Modifier.size(56.dp),
                 )
             }
@@ -564,6 +577,7 @@ private fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
         Text(
             text = entry.name,
             style = MaterialTheme.typography.titleMedium,
+            color = c.ink,
             textAlign = TextAlign.Center,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -573,7 +587,7 @@ private fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
         if (error != null) {
             Text(
                 text = error.orEmpty(),
-                color = MaterialTheme.colorScheme.error,
+                color = c.danger,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
@@ -583,15 +597,21 @@ private fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
                     if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
                 },
                 modifier = Modifier.fillMaxWidth(),
+                color = c.signal,
+                trackColor = c.wash,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(formatDuration(position), style = MaterialTheme.typography.labelSmall)
-                Text(formatDuration(duration), style = MaterialTheme.typography.labelSmall)
+                Text(formatDuration(position), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                Text(formatDuration(duration), style = MaterialTheme.typography.labelSmall, color = c.muted)
             }
             FilledIconButton(
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = c.signal,
+                    contentColor = c.onSignal,
+                ),
                 onClick = {
                     if (!prepared) return@FilledIconButton
                     if (playing) {
@@ -618,7 +638,7 @@ private fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
             Text(
                 text = if (prepared) "点击按钮暂停或继续" else "准备中…",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = c.muted,
             )
         }
     }
@@ -701,7 +721,7 @@ private fun PdfPreview(entry: Entry, onSubtitle: (String) -> Unit) {
         error != null -> MessageState("无法预览 PDF：$error")
 
         doc == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = Arke.colors.signal)
         }
 
         else -> {
@@ -725,9 +745,10 @@ private fun PdfPreview(entry: Entry, onSubtitle: (String) -> Unit) {
                                 .padding(8.dp),
                         )
                     } else {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = Arke.colors.signal)
                     }
                 }
+                val c = Arke.colors
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -738,6 +759,10 @@ private fun PdfPreview(entry: Entry, onSubtitle: (String) -> Unit) {
                     TextButton(
                         onClick = { if (pageIndex > 0) pageIndex-- },
                         enabled = pageIndex > 0,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = c.ink,
+                            disabledContentColor = c.disabled,
+                        ),
                     ) {
                         Icon(Icons.Filled.ChevronLeft, contentDescription = null)
                         Text("上一页")
@@ -745,10 +770,15 @@ private fun PdfPreview(entry: Entry, onSubtitle: (String) -> Unit) {
                     Text(
                         text = "${pageIndex + 1} / ${current.pageCount}",
                         style = MaterialTheme.typography.labelLarge,
+                        color = c.ink,
                     )
                     TextButton(
                         onClick = { if (pageIndex < current.pageCount - 1) pageIndex++ },
                         enabled = pageIndex < current.pageCount - 1,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = c.ink,
+                            disabledContentColor = c.disabled,
+                        ),
                     ) {
                         Text("下一页")
                         Icon(Icons.Filled.ChevronRight, contentDescription = null)
@@ -773,12 +803,13 @@ private fun UnsupportedPreview(entry: Entry) {
         }
     }
     MessageState(message) {
-        Button(onClick = { openWithOtherApp(context, entry) }) { Text("用其他应用打开") }
+        ArkePrimaryButton(text = "用其他应用打开", onClick = { openWithOtherApp(context, entry) })
     }
 }
 
 @Composable
 internal fun MessageState(message: String, action: (@Composable () -> Unit)? = null) {
+    val c = Arke.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -787,16 +818,16 @@ internal fun MessageState(message: String, action: (@Composable () -> Unit)? = n
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.InsertDriveFile,
+            painter = painterResource(R.drawable.ic_arke_info),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(48.dp),
+            tint = c.subtle,
+            modifier = Modifier.size(44.dp),
         )
         Spacer(Modifier.height(16.dp))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.muted,
             textAlign = TextAlign.Center,
         )
         if (action != null) {

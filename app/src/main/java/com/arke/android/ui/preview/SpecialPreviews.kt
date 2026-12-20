@@ -30,6 +30,7 @@ import com.arke.android.core.Entry
 import com.arke.android.core.LocalNode
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.nativebridge.NativeRawInfo
+import com.arke.android.ui.theme.Arke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,7 +82,7 @@ internal fun RawPreview(entry: Entry, onSubtitle: (String) -> Unit) {
 
             bitmap == null -> CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
-                color = MaterialTheme.colorScheme.primary,
+                color = Arke.colors.signal,
             )
 
             else -> {

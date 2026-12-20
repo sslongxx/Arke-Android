@@ -9,6 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +44,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -77,6 +80,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,8 +116,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
@@ -134,6 +141,14 @@ import com.arke.android.core.ViewMode
 import com.arke.android.core.fileKindOf
 import com.arke.android.core.isImageFile
 import com.arke.android.core.isVideoFile
+import com.arke.android.R
+import com.arke.android.ui.icons.ArkeEntryIcon
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkeCard
+import com.arke.android.ui.theme.ArkeDialog
+import com.arke.android.ui.theme.ArkeHairline
+import com.arke.android.ui.theme.ArkePrimaryButton
+import com.arke.android.ui.theme.ArkeTextButton
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -159,15 +174,16 @@ fun BrowserScreen(
     viewModel: BrowserViewModel,
     onPreview: (Entry) -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
+    val c = Arke.colors
     val ui by viewModel.state.collectAsState()
     val activePaneId = ui.activePaneId
     val activeState by viewModel.paneFlow(activePaneId).collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showAbout by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
     var showPlaces by remember { mutableStateOf(false) }
     var jumpPaneId by remember { mutableStateOf<Int?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -291,7 +307,7 @@ fun BrowserScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.ground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (!ui.dualMode && activeState.searchOpen) {
@@ -305,16 +321,19 @@ fun BrowserScreen(
             } else {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = c.ground,
+                        titleContentColor = c.ink,
+                        navigationIconContentColor = c.ink,
+                        actionIconContentColor = c.ink,
                     ),
                     navigationIcon = {
                         when {
                             activeHasSelection -> IconButton(onClick = { viewModel.clearSelection(activePaneId) }) {
-                                Icon(Icons.Filled.Close, contentDescription = "退出多选")
+                                Icon(painterResource(R.drawable.ic_arke_close), contentDescription = "退出多选", tint = c.ink)
                             }
 
                             activeState.canGoUp -> IconButton(onClick = { viewModel.goUp(activePaneId) }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回上级")
+                                Icon(painterResource(R.drawable.ic_arke_arrow_left), contentDescription = "返回上级", tint = c.ink)
                             }
                         }
                     },
@@ -323,6 +342,7 @@ fun BrowserScreen(
                             Text(
                                 text = "已选 ${selectedEntries.size} 项",
                                 style = MaterialTheme.typography.titleMedium,
+                                color = c.ink,
                             )
                         } else {
                             Column(
@@ -333,13 +353,14 @@ fun BrowserScreen(
                                 Text(
                                     text = activeState.placeName,
                                     style = MaterialTheme.typography.titleMedium,
+                                    color = c.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = activeState.placePath,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = c.muted,
                                     maxLines = 1,
                                     overflow = TextOverflow.MiddleEllipsis,
                                 )
@@ -353,11 +374,11 @@ fun BrowserScreen(
                             }
                         } else {
                             IconButton(onClick = { viewModel.openSearch(activePaneId) }) {
-                                Icon(Icons.Filled.Search, contentDescription = "搜索")
+                                Icon(painterResource(R.drawable.ic_arke_search), contentDescription = "搜索", tint = c.ink)
                             }
                             if (!ui.dualMode) {
                                 IconButton(onClick = { showPlaces = true }) {
-                                    Icon(Icons.Filled.Bookmarks, contentDescription = "书签与最近")
+                                    Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = "书签与最近", tint = c.ink)
                                 }
                                 if (!activeState.isVolumesPlace) {
                                     IconButton(onClick = { viewModel.goHome(activePaneId) }) {
@@ -366,16 +387,16 @@ fun BrowserScreen(
                                 }
                             }
                             IconButton(onClick = { viewModel.refreshActiveTab() }) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "刷新")
+                                Icon(painterResource(R.drawable.ic_arke_refresh), contentDescription = "刷新", tint = c.ink)
                             }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                                    Icon(painterResource(R.drawable.ic_arke_more), contentDescription = "更多", tint = c.ink)
                                 }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     DropdownMenuItem(
                                         text = { Text("新建标签页") },
-                                        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_plus), contentDescription = null, tint = c.ink) },
                                         onClick = {
                                             menuOpen = false
                                             viewModel.addTab()
@@ -384,7 +405,7 @@ fun BrowserScreen(
                                     if (!activeState.isVolumesPlace) {
                                         DropdownMenuItem(
                                             text = { Text("新建文件夹") },
-                                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                                            leadingIcon = { Icon(painterResource(R.drawable.ic_arke_folder_plus), contentDescription = null, tint = c.ink) },
                                             onClick = {
                                                 menuOpen = false
                                                 showNewFolder = true
@@ -393,7 +414,7 @@ fun BrowserScreen(
                                     }
                                     DropdownMenuItem(
                                         text = { Text("打开授权文件夹…") },
-                                        leadingIcon = { Icon(Icons.Filled.FolderOpen, contentDescription = null) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_folder), contentDescription = null, tint = c.ink) },
                                         onClick = {
                                             menuOpen = false
                                             treePicker.launch(null)
@@ -409,7 +430,7 @@ fun BrowserScreen(
                                     if (!activeState.isVolumesPlace) {
                                         DropdownMenuItem(
                                             text = { Text("回到存储位置") },
-                                            leadingIcon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                                            leadingIcon = { Icon(painterResource(R.drawable.ic_arke_drive), contentDescription = null, tint = c.ink) },
                                             onClick = {
                                                 menuOpen = false
                                                 viewModel.goHome(activePaneId)
@@ -418,7 +439,7 @@ fun BrowserScreen(
                                     }
                                     DropdownMenuItem(
                                         text = { Text("书签与最近…") },
-                                        leadingIcon = { Icon(Icons.Filled.Bookmarks, contentDescription = null) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = null, tint = c.ink) },
                                         onClick = {
                                             menuOpen = false
                                             showPlaces = true
@@ -435,10 +456,10 @@ fun BrowserScreen(
                                     }
                                     DropdownMenuItem(
                                         text = { Text("双栏模式") },
-                                        leadingIcon = { Icon(Icons.Filled.VerticalSplit, contentDescription = null) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_split), contentDescription = null, tint = c.ink) },
                                         onClick = { viewModel.setDualMode(!ui.dualMode) },
                                         trailingIcon = {
-                                            if (ui.dualMode) Icon(Icons.Filled.Check, contentDescription = null)
+                                            if (ui.dualMode) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
                                         },
                                     )
                                     if (ui.tabs.size > 1) {
@@ -455,7 +476,7 @@ fun BrowserScreen(
                                         Text(
                                             text = "视图",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = c.muted,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                         )
                                         ViewMode.entries.forEach { mode ->
@@ -464,7 +485,11 @@ fun BrowserScreen(
                                                 onClick = { viewModel.setViewMode(activePaneId, mode) },
                                                 trailingIcon = {
                                                     if (activeState.viewMode == mode) {
-                                                        Icon(Icons.Filled.Check, contentDescription = null)
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_arke_check),
+                                                            contentDescription = null,
+                                                            tint = c.signal,
+                                                        )
                                                     }
                                                 },
                                             )
@@ -475,7 +500,7 @@ fun BrowserScreen(
                                         text = { Text("显示隐藏文件") },
                                         onClick = { viewModel.toggleHidden() },
                                         trailingIcon = {
-                                            if (ui.showHidden) Icon(Icons.Filled.Check, contentDescription = null)
+                                            if (ui.showHidden) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
                                         },
                                     )
                                     DropdownMenuItem(
@@ -489,7 +514,7 @@ fun BrowserScreen(
                                                 Text(
                                                     text = "${ui.indexCount} 项",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = c.muted,
                                                 )
                                             }
                                         },
@@ -498,7 +523,7 @@ fun BrowserScreen(
                                     Text(
                                         text = if (activeState.sortOrder.mixed) "排序（文件夹与文件一起）" else "排序（文件夹在前）",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = c.muted,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     )
                                     SortColumn.entries.forEach { column ->
@@ -511,7 +536,7 @@ fun BrowserScreen(
                                                     Text(
                                                         text = if (activeState.sortOrder.ascending) "↑" else "↓",
                                                         style = MaterialTheme.typography.titleSmall,
-                                                        color = MaterialTheme.colorScheme.primary,
+                                                        color = c.signal,
                                                     )
                                                 }
                                             },
@@ -521,13 +546,13 @@ fun BrowserScreen(
                                         text = { Text("文件夹与文件一起排序") },
                                         onClick = { viewModel.toggleMixedSort(activePaneId) },
                                         trailingIcon = {
-                                            if (activeState.sortOrder.mixed) Icon(Icons.Filled.Check, contentDescription = null)
+                                            if (activeState.sortOrder.mixed) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
                                         },
                                     )
                                     HorizontalDivider()
                                     DropdownMenuItem(
                                         text = { Text("回收站") },
-                                        leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_trash), contentDescription = null, tint = c.ink) },
                                         onClick = {
                                             menuOpen = false
                                             onOpenTrash()
@@ -535,10 +560,10 @@ fun BrowserScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("设置") },
-                                        leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_settings), contentDescription = null, tint = c.ink) },
                                         onClick = {
                                             menuOpen = false
-                                            showSettings = true
+                                            onOpenSettings()
                                         },
                                     )
                                     DropdownMenuItem(
@@ -599,8 +624,16 @@ fun BrowserScreen(
                 FloatingActionButton(
                     onClick = { showNewFolder = true },
                     modifier = Modifier.navigationBarsPadding(),
+                    shape = RoundedCornerShape(12.dp),
+                    containerColor = c.signal,
+                    contentColor = c.onSignal,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_folder_plus),
+                        contentDescription = "新建文件夹",
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         },
@@ -736,19 +769,21 @@ fun BrowserScreen(
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        ArkeDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("移到回收站？") },
-            text = {
-                Text("将把选中的 ${selectedEntries.size} 项移到回收站。删除后可在提示条点「撤销」立即还原，也可在右上角菜单的「回收站」里找回。")
+            title = "移到回收站？",
+            subtitle = "将把选中的 ${selectedEntries.size} 项移到回收站。删除后可在提示条点「撤销」立即还原，也可在右上角菜单的「回收站」里找回。",
+            buttons = {
+                ArkeTextButton("取消", onClick = { confirmDelete = false })
+                ArkePrimaryButton(
+                    text = "移到回收站",
+                    danger = true,
+                    onClick = {
+                        confirmDelete = false
+                        viewModel.deleteSelected()
+                    },
+                )
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    viewModel.deleteSelected()
-                }) { Text("移到回收站", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
         )
     }
 
@@ -784,10 +819,6 @@ fun BrowserScreen(
 
     if (showAbout) {
         AboutDialog(nativeVersion = ui.nativeVersion, onDismiss = { showAbout = false })
-    }
-
-    if (showSettings) {
-        SettingsDialog(onDismiss = { showSettings = false })
     }
 
     if (showPlaces) {
@@ -836,6 +867,7 @@ private fun PaneHost(
 ) {
     val ps by viewModel.paneFlow(paneId).collectAsState()
     val scope = rememberCoroutineScope()
+    val c = Arke.colors
 
     fun showUnsupported(entry: Entry) {
         scope.launch {
@@ -885,91 +917,106 @@ private fun PaneHost(
         showUnsupported(entry)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        if (dualPane) {
-            PaneHeader(
-                state = ps,
-                active = active,
-                onActivate = { viewModel.selectPane(paneId) },
-                onJump = {
-                    viewModel.selectPane(paneId)
-                    onRequestJump(paneId)
-                },
-            )
-        }
-        if (ps.searchOpen && dualPane) {
-            PaneSearchBar(
-                query = ps.query,
-                placeholder = if (ps.searchGlobal) "全盘搜索（即输即搜）" else "搜索当前文件夹",
-                onQueryChange = { viewModel.setQuery(paneId, it) },
-                onSubmit = { viewModel.submitSearch(paneId) },
-                onClose = { viewModel.closeSearch(paneId) },
-            )
-        }
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            when {
-                ps.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-
-                ps.error != null -> ErrorState(
-                    message = ps.error.orEmpty(),
-                    onRetry = { viewModel.refresh(paneId) },
-                    modifier = Modifier.align(Alignment.Center),
-                )
-
-                ps.searchOpen -> SearchPane(
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = if (dualPane && active) c.activePaper else c.paper,
+        border = BorderStroke(1.dp, c.line),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (dualPane) {
+                PaneHeader(
                     state = ps,
-                    ui = ui,
-                    viewModel = viewModel,
-                    paneId = paneId,
-                    onEntryClick = ::handleClick,
-                    onSearchHitClick = ::handleSearchHit,
-                    modifier = Modifier.fillMaxSize(),
+                    active = active,
+                    onActivate = { viewModel.selectPane(paneId) },
+                    onJump = {
+                        viewModel.selectPane(paneId)
+                        onRequestJump(paneId)
+                    },
                 )
+            }
+            if (ps.searchOpen && dualPane) {
+                PaneSearchBar(
+                    query = ps.query,
+                    placeholder = if (ps.searchGlobal) "全盘搜索（即输即搜）" else "搜索当前文件夹",
+                    onQueryChange = { viewModel.setQuery(paneId, it) },
+                    onSubmit = { viewModel.submitSearch(paneId) },
+                    onClose = { viewModel.closeSearch(paneId) },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                when {
+                    ps.loading -> CircularProgressIndicator(
+                        color = c.signal,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
 
-                ps.entries.isEmpty() -> EmptyState(Modifier.align(Alignment.Center))
+                    ps.error != null -> ErrorState(
+                        message = ps.error.orEmpty(),
+                        onRetry = { viewModel.refresh(paneId) },
+                        modifier = Modifier.align(Alignment.Center),
+                    )
 
-                else -> Column(modifier = Modifier.fillMaxSize()) {
-                    if (ps.isVolumesPlace && !ui.permissionGranted) {
-                        PermissionCard(onGrant = onRequestPermission)
-                    }
-                    if (ps.isVolumesPlace) {
-                        GlobalSearchCard(state = ui, onClick = { viewModel.openSearch(paneId) })
-                    }
-                    val effectiveView = if (ps.isVolumesPlace) ViewMode.LIST else ps.viewMode
-                    val onEntryLongClick: (Entry) -> Unit = { entry ->
-                        if (!entry.requiresAllFilesAccess && !ps.isVolumesPlace) {
-                            if (!active) viewModel.selectPane(paneId)
-                            viewModel.toggleSelection(paneId, entry)
+                    ps.searchOpen -> SearchPane(
+                        state = ps,
+                        ui = ui,
+                        viewModel = viewModel,
+                        paneId = paneId,
+                        onEntryClick = ::handleClick,
+                        onSearchHitClick = ::handleSearchHit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    ps.entries.isEmpty() -> EmptyState(Modifier.align(Alignment.Center))
+
+                    else -> Column(modifier = Modifier.fillMaxSize()) {
+                        if (ps.isVolumesPlace && !ui.permissionGranted) {
+                            PermissionCard(onGrant = onRequestPermission)
                         }
-                    }
-                    when (effectiveView) {
-                        ViewMode.LIST -> EntryList(
-                            entries = ps.entries,
-                            selectedKeys = ps.selectedKeys,
-                            modifier = Modifier.weight(1f),
-                            onClick = ::handleClick,
-                            onLongClick = onEntryLongClick,
-                        )
+                        if (ps.isVolumesPlace) {
+                            GlobalSearchCard(state = ui, onClick = { viewModel.openSearch(paneId) })
+                        }
+                        val effectiveView = if (ps.isVolumesPlace) ViewMode.LIST else ps.viewMode
+                        val onEntryLongClick: (Entry) -> Unit = { entry ->
+                            if (!entry.requiresAllFilesAccess && !ps.isVolumesPlace) {
+                                if (!active) viewModel.selectPane(paneId)
+                                viewModel.toggleSelection(paneId, entry)
+                            }
+                        }
+                        when (effectiveView) {
+                            ViewMode.LIST -> EntryList(
+                                entries = ps.entries,
+                                selectedKeys = ps.selectedKeys,
+                                active = active,
+                                modifier = Modifier.weight(1f),
+                                onClick = ::handleClick,
+                                onLongClick = onEntryLongClick,
+                            )
 
-                        ViewMode.GRID -> EntryGrid(
-                            entries = ps.entries,
-                            selectedKeys = ps.selectedKeys,
-                            modifier = Modifier.weight(1f),
-                            onClick = ::handleClick,
-                            onLongClick = onEntryLongClick,
-                        )
+                            ViewMode.GRID -> EntryGrid(
+                                entries = ps.entries,
+                                selectedKeys = ps.selectedKeys,
+                                active = active,
+                                modifier = Modifier.weight(1f),
+                                onClick = ::handleClick,
+                                onLongClick = onEntryLongClick,
+                            )
 
-                        ViewMode.PHOTO -> PhotoGrid(
-                            entries = ps.entries,
-                            selectedKeys = ps.selectedKeys,
-                            modifier = Modifier.weight(1f),
-                            onClick = ::handleClick,
-                            onLongClick = onEntryLongClick,
-                        )
+                            ViewMode.PHOTO -> PhotoGrid(
+                                entries = ps.entries,
+                                selectedKeys = ps.selectedKeys,
+                                active = active,
+                                modifier = Modifier.weight(1f),
+                                onClick = ::handleClick,
+                                onLongClick = onEntryLongClick,
+                            )
+                        }
                     }
                 }
             }
@@ -977,71 +1024,18 @@ private fun PaneHost(
     }
 }
 
-@Composable
-private fun SettingsDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val settings = remember { AppSettings(context) }
-    var reader by remember { mutableStateOf(settings.pdfReader) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("设置") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "PDF 阅读器",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                PdfReaderChoice.entries.forEach { choice ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                reader = choice
-                                settings.pdfReader = choice
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = reader == choice,
-                            onClick = {
-                                reader = choice
-                                settings.pdfReader = choice
-                            },
-                        )
-                        Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
-                            Text(text = choice.label, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                text = choice.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "选择后，下次打开 PDF 时生效。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
-    )
-}
+
 
 @Composable
 private fun PermissionCard(onGrant: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
+    val c = Arke.colors
+    ArkeCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -1049,54 +1043,61 @@ private fun PermissionCard(onGrant: () -> Unit, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Storage,
+                    painter = painterResource(R.drawable.ic_arke_drive),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = c.signal,
+                    modifier = Modifier.size(20.dp),
                 )
-                Text("需要「所有文件访问」权限", style = MaterialTheme.typography.titleMedium)
+                Text("需要「所有文件访问」权限", style = MaterialTheme.typography.titleSmall, color = c.ink)
             }
             Text(
                 text = "授权后才能浏览、修改内部存储和 SD 卡里的文件；应用专属目录不需要这个权限。\n" +
                     "点「去授权」打开系统设置页，打开开关后返回本页自动生效。",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = c.muted,
             )
-            Button(onClick = onGrant) { Text("去授权") }
+            ArkePrimaryButton(text = "去授权", onClick = onGrant)
         }
     }
 }
 
 @Composable
 private fun GlobalSearchCard(state: BrowserUiState, onClick: () -> Unit) {
+    val c = Arke.colors
     val roots = state.indexRootsLabel.ifEmpty { "本机存储" }
-    Surface(
+    ArkeCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Search,
+                painter = painterResource(R.drawable.ic_arke_search),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = c.signal,
+                modifier = Modifier.size(20.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text("全盘搜索", style = MaterialTheme.typography.titleSmall)
+                Text("全盘搜索", style = MaterialTheme.typography.titleSmall, color = c.ink)
                 Text(
                     text = "在${roots}里即输即搜 · ${indexStatusLine(state)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_chevron_right),
+                contentDescription = null,
+                tint = c.subtle,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -1109,23 +1110,21 @@ internal fun EntryList(
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
     highlightQuery: String? = null,
+    active: Boolean = true,
 ) {
     val tokens = remember(highlightQuery) { highlightQuery?.let { highlightTokens(it) }.orEmpty() }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
     ) {
         itemsIndexed(entries, key = { index, entry -> "${entry.name}#$index" }) { _, entry ->
             EntryRow(
                 entry = entry,
                 selected = entry.node.key in selectedKeys,
+                active = active,
                 highlightTokens = tokens,
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 74.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
             )
         }
     }
@@ -1136,58 +1135,53 @@ internal fun EntryList(
 private fun EntryRow(
     entry: Entry,
     selected: Boolean,
+    active: Boolean,
     highlightTokens: List<String>,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val highlightColor = MaterialTheme.colorScheme.primary
+    val c = Arke.colors
+    val highlightColor = c.signal
     val nameText = remember(entry.name, highlightTokens, highlightColor) {
         buildHighlighted(entry.name, highlightTokens, highlightColor)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .padding(horizontal = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) c.listSelection(active) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.size(40.dp),
-        ) {
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             if (canThumbnail(entry, folders = false)) {
-                EntryThumb(entry, modifier = Modifier.fillMaxSize())
+                EntryThumb(
+                    entry = entry,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
             } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = entryIcon(entry),
-                        contentDescription = null,
-                        tint = if (entry.isDirectory) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                ArkeEntryIcon(entry = entry, size = 30.dp)
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = nameText,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (entry.isDirectory) FontWeight.Medium else FontWeight.Normal,
+                color = c.ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             (entry.subtitle ?: entrySubtitle(entry))?.let { subtitle ->
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1196,10 +1190,10 @@ private fun EntryRow(
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.Filled.Check,
+                painter = painterResource(R.drawable.ic_arke_check),
                 contentDescription = "已选中",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+                tint = c.signal,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -1217,21 +1211,23 @@ internal fun canThumbnail(entry: Entry, folders: Boolean): Boolean = when {
 private fun EntryGrid(
     entries: List<Entry>,
     selectedKeys: Set<String>,
+    active: Boolean,
     onClick: (Entry) -> Unit,
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 104.dp),
+        columns = GridCells.Adaptive(minSize = 102.dp),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         gridItemsIndexed(entries, key = { index, entry -> "${entry.node.key}#$index" }) { _, entry ->
             GridTile(
                 entry = entry,
                 selected = entry.node.key in selectedKeys,
+                active = active,
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
             )
@@ -1273,30 +1269,41 @@ private fun photoSections(entries: List<Entry>): List<PhotoSection> {
 private fun PhotoGrid(
     entries: List<Entry>,
     selectedKeys: Set<String>,
+    active: Boolean,
     onClick: (Entry) -> Unit,
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val c = Arke.colors
     val sections = remember(entries) { photoSections(entries) }
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalItemSpacing = 8.dp,
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalItemSpacing = 4.dp,
     ) {
         sections.forEachIndexed { sectionIndex, section ->
             item(
                 key = "header:$sectionIndex:${section.title}",
                 span = StaggeredGridItemSpan.FullLine,
             ) {
-                Text(
-                    text = "${section.title} · ${section.entries.size} 项",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp),
-                )
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = section.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.ink,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${section.entries.size} 项",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.muted,
+                    )
+                }
             }
             staggeredItems(
                 items = section.entries,
@@ -1314,6 +1321,7 @@ private fun PhotoGrid(
                 GridTile(
                     entry = entry,
                     selected = entry.node.key in selectedKeys,
+                    active = active,
                     onClick = { onClick(entry) },
                     onLongClick = { onLongClick(entry) },
                     tileAspect = ratio,
@@ -1329,65 +1337,77 @@ private fun PhotoGrid(
 private fun GridTile(
     entry: Entry,
     selected: Boolean,
+    active: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     tileAspect: Float? = null,
     fit: Boolean = false,
 ) {
+    val c = Arke.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) c.listSelection(active) else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(4.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(tileAspect ?: 1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                ),
+                .clip(RoundedCornerShape(if (tileAspect != null) 4.dp else 6.dp))
+                .background(if (selected) c.signalWash else c.wash),
             contentAlignment = Alignment.Center,
         ) {
-            EntryThumb(
-                entry = entry,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
-                folders = true,
-            )
+            if (canThumbnail(entry, folders = true)) {
+                EntryThumb(
+                    entry = entry,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
+                    folders = true,
+                    large = true,
+                    iconSize = 46.dp,
+                )
+            } else {
+                ArkeEntryIcon(
+                    entry = entry,
+                    size = if (tileAspect != null) 44.dp else 46.dp,
+                    large = true,
+                )
+            }
             if (selected) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(22.dp)
+                        .padding(5.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(c.signal),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        painter = painterResource(R.drawable.ic_arke_check),
                         contentDescription = "已选中",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(15.dp),
+                        tint = c.onSignal,
+                        modifier = Modifier.size(12.dp),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = entry.name,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (entry.isDirectory) FontWeight.Medium else FontWeight.Normal,
-            maxLines = if (tileAspect != null) 1 else 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
+        if (tileAspect == null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (entry.isDirectory) FontWeight.Medium else FontWeight.Normal,
+                color = c.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
     }
 }
 
@@ -1397,6 +1417,8 @@ internal fun EntryThumb(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     folders: Boolean = false,
+    large: Boolean = false,
+    iconSize: Dp = 30.dp,
 ) {
     val bitmap by produceState(
         initialValue = Thumbnails.peek(entry.node),
@@ -1417,26 +1439,12 @@ internal fun EntryThumb(
         )
     } else {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = entryIcon(entry),
-                contentDescription = null,
-                tint = if (entry.isDirectory) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(if (entry.isDirectory) 34.dp else 24.dp),
-            )
+            ArkeEntryIcon(entry = entry, size = iconSize, large = large)
         }
     }
 }
 
-internal fun entryIcon(entry: Entry): ImageVector = when {
-    entry.isDirectory && entry.requiresAllFilesAccess -> Icons.Filled.Storage
-    entry.isDirectory -> Icons.Filled.Folder
-    isTextPreviewable(entry.name) -> Icons.Filled.Description
-    else -> Icons.AutoMirrored.Filled.InsertDriveFile
-}
+
 
 @Composable
 internal fun entrySubtitle(entry: Entry): String? {
@@ -1467,32 +1475,36 @@ private fun SelectionBar(
     onCompress: () -> Unit,
     onProperties: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
-        val base = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-        if (dualMode) {
-            Row(modifier = base.horizontalScroll(rememberScrollState())) {
-                SelectionAction("复制", Icons.Filled.ContentCopy, onClick = onCopy, modifier = Modifier.width(72.dp))
-                SelectionAction("移动", Icons.AutoMirrored.Filled.DriveFileMove, onClick = onMove, modifier = Modifier.width(72.dp))
-                SelectionAction("复制到另栏", Icons.Filled.ContentCopy, onClick = onCopyOther, modifier = Modifier.width(88.dp))
-                SelectionAction("移到另栏", Icons.AutoMirrored.Filled.DriveFileMove, onClick = onMoveOther, modifier = Modifier.width(88.dp))
-                SelectionAction("重命名", Icons.Filled.Edit, onClick = onRename, modifier = Modifier.width(72.dp))
-                SelectionAction("删除", Icons.Filled.Delete, onClick = onDelete, modifier = Modifier.width(72.dp))
-                SelectionAction("分享", Icons.Filled.Share, onClick = onShare, modifier = Modifier.width(72.dp))
-                SelectionAction("压缩", Icons.Filled.FolderZip, onClick = onCompress, modifier = Modifier.width(72.dp))
-                SelectionAction("属性", Icons.Filled.Info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.width(72.dp))
-            }
-        } else {
-            Row(modifier = base) {
-                SelectionAction("复制", Icons.Filled.ContentCopy, onClick = onCopy, modifier = Modifier.weight(1f))
-                SelectionAction("移动", Icons.AutoMirrored.Filled.DriveFileMove, onClick = onMove, modifier = Modifier.weight(1f))
-                SelectionAction("重命名", Icons.Filled.Edit, onClick = onRename, modifier = Modifier.weight(1f))
-                SelectionAction("删除", Icons.Filled.Delete, onClick = onDelete, modifier = Modifier.weight(1f))
-                SelectionAction("分享", Icons.Filled.Share, onClick = onShare, modifier = Modifier.weight(1f))
-                SelectionAction("压缩", Icons.Filled.FolderZip, onClick = onCompress, modifier = Modifier.weight(1f))
-                SelectionAction("属性", Icons.Filled.Info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.weight(1f))
+    val c = Arke.colors
+    Surface(color = c.ground) {
+        Column {
+            ArkeHairline()
+            val base = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+            if (dualMode) {
+                Row(modifier = base.horizontalScroll(rememberScrollState())) {
+                    SelectionAction("复制", R.drawable.ic_arke_copy, onClick = onCopy, modifier = Modifier.width(72.dp))
+                    SelectionAction("移动", R.drawable.ic_arke_cut, onClick = onMove, modifier = Modifier.width(72.dp))
+                    SelectionAction("复制到另栏", R.drawable.ic_arke_copy, onClick = onCopyOther, modifier = Modifier.width(88.dp))
+                    SelectionAction("移到另栏", R.drawable.ic_arke_cut, onClick = onMoveOther, modifier = Modifier.width(88.dp))
+                    SelectionAction("重命名", R.drawable.ic_arke_rename, onClick = onRename, modifier = Modifier.width(72.dp))
+                    SelectionAction("删除", R.drawable.ic_arke_trash, danger = true, onClick = onDelete, modifier = Modifier.width(72.dp))
+                    SelectionAction("分享", R.drawable.ic_arke_open_with, onClick = onShare, modifier = Modifier.width(72.dp))
+                    SelectionAction("压缩", R.drawable.ic_arke_zip, onClick = onCompress, modifier = Modifier.width(72.dp))
+                    SelectionAction("属性", R.drawable.ic_arke_info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.width(72.dp))
+                }
+            } else {
+                Row(modifier = base) {
+                    SelectionAction("复制", R.drawable.ic_arke_copy, onClick = onCopy, modifier = Modifier.weight(1f))
+                    SelectionAction("移动", R.drawable.ic_arke_cut, onClick = onMove, modifier = Modifier.weight(1f))
+                    SelectionAction("重命名", R.drawable.ic_arke_rename, onClick = onRename, modifier = Modifier.weight(1f))
+                    SelectionAction("删除", R.drawable.ic_arke_trash, danger = true, onClick = onDelete, modifier = Modifier.weight(1f))
+                    SelectionAction("分享", R.drawable.ic_arke_open_with, onClick = onShare, modifier = Modifier.weight(1f))
+                    SelectionAction("压缩", R.drawable.ic_arke_zip, onClick = onCompress, modifier = Modifier.weight(1f))
+                    SelectionAction("属性", R.drawable.ic_arke_info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -1501,20 +1513,32 @@ private fun SelectionBar(
 @Composable
 private fun SelectionAction(
     label: String,
-    icon: ImageVector,
+    icon: Int,
     enabled: Boolean = true,
+    danger: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val c = Arke.colors
+    val tint = when {
+        !enabled -> c.disabled
+        danger -> c.danger
+        else -> c.ink
+    }
     Column(
         modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(21.dp),
+        )
         Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
     }
 }
@@ -1526,24 +1550,41 @@ private fun ClipboardBar(
     onPaste: () -> Unit,
     onClear: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (clipboard.move) "待移动 ${clipboard.entries.size} 项" else "已复制 ${clipboard.entries.size} 项",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            TextButton(onClick = onPaste, enabled = canPaste) { Text("粘贴到此") }
-            IconButton(onClick = onClear) {
-                Icon(Icons.Filled.Close, contentDescription = "清空剪贴板")
+    val c = Arke.colors
+    Surface(color = c.overlay) {
+        Column {
+            ArkeHairline()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arke_paste),
+                    contentDescription = null,
+                    tint = c.signal,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (clipboard.move) "待移动 ${clipboard.entries.size} 项" else "已复制 ${clipboard.entries.size} 项",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = c.ink,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ArkeTextButton(text = "粘贴到此", onClick = onPaste, enabled = canPaste)
+                IconButton(onClick = onClear) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_close),
+                        contentDescription = "清空剪贴板",
+                        tint = c.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -1558,55 +1599,68 @@ private fun NameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initialName) }
-    AlertDialog(
+    ArkeDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            androidx.compose.material3.OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                label = { Text("名称") },
-                modifier = Modifier.fillMaxWidth(),
+        title = title,
+        buttons = {
+            ArkeTextButton(text = "取消", onClick = onDismiss)
+            ArkePrimaryButton(
+                text = confirmLabel,
+                enabled = text.isNotBlank(),
+                onClick = { onConfirm(text) },
             )
         },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    ) {
+        androidx.compose.material3.OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            label = { Text("名称") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
 private fun BusyDialog(busy: BusyState, onCancel: () -> Unit) {
+    val c = Arke.colors
     Dialog(onDismissRequest = {}) {
-        Surface(shape = RoundedCornerShape(20.dp), tonalElevation = 6.dp) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = c.overlay,
+            border = BorderStroke(1.dp, c.line),
+            shadowElevation = 6.dp,
+        ) {
             Column(
                 modifier = Modifier
                     .widthIn(min = 280.dp)
-                    .padding(22.dp),
+                    .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(busy.title, style = MaterialTheme.typography.titleMedium)
+                Text(busy.title, style = MaterialTheme.typography.titleMedium, color = c.ink)
                 if (busy.progress != null) {
                     LinearProgressIndicator(
                         progress = { busy.progress.coerceIn(0f, 1f) },
+                        color = c.signal,
+                        trackColor = c.wash,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        color = c.signal,
+                        trackColor = c.wash,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 Text(
                     text = busy.detail ?: "请稍候…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                TextButton(onClick = onCancel) { Text("取消") }
+                ArkeTextButton(text = "取消", onClick = onCancel)
             }
         }
     }
@@ -1614,78 +1668,91 @@ private fun BusyDialog(busy: BusyState, onCancel: () -> Unit) {
 
 @Composable
 private fun EmptyState(modifier: Modifier = Modifier) {
+    val c = Arke.colors
     Column(
         modifier = modifier.padding(horizontal = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            imageVector = Icons.Filled.FolderOpen,
+            painter = painterResource(R.drawable.ic_arke_folder),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(56.dp),
+            tint = c.subtle,
+            modifier = Modifier.size(44.dp),
         )
-        Text("这个文件夹是空的", style = MaterialTheme.typography.titleMedium)
+        Text("这个文件夹是空的", style = MaterialTheme.typography.titleSmall, color = c.ink)
         Text(
             text = "点右下角按钮新建文件夹，或长按项目多选后粘贴、移到回收站。",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.muted,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
 private fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Arke.colors
     Column(
         modifier = modifier.padding(horizontal = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("读取失败", style = MaterialTheme.typography.titleMedium)
+        Icon(
+            painter = painterResource(R.drawable.ic_arke_info),
+            contentDescription = null,
+            tint = c.danger,
+            modifier = Modifier.size(36.dp),
+        )
+        Text("读取失败", style = MaterialTheme.typography.titleSmall, color = c.ink)
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.muted,
+            textAlign = TextAlign.Center,
         )
-        Button(onClick = onRetry) { Text("重试") }
+        ArkePrimaryButton(text = "重试", onClick = onRetry)
     }
 }
 
 @Composable
 private fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
-    AlertDialog(
+    val c = Arke.colors
+    ArkeDialog(
         onDismissRequest = onDismiss,
-        title = { Text("关于 Arke Android") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("版本 0.8.0（毛坯）", fontWeight = FontWeight.Medium)
-                Text(
-                    text = nativeVersion,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "标签页与双栏：顶部标签页条可新建/切换/关闭，每个标签页有自己的位置栈；双栏模式下手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏可「复制到另栏 / 移到另栏」，点栏标题切换活动栏。\n" +
-                        "书签与最近：菜单或顶栏星标打开「书签与最近」，可收藏当前文件夹、一键回到最近访问的目录；顶栏标题或栏标题的定位按钮可输入路径直接跳转（绝对路径、内部存储/…、相对路径）。\n" +
-                        "搜索增强：结果与当前目录筛选会高亮命中关键词；记录最近搜索关键词可一键再用；搜索结果显示所在位置路径。\n" +
-                        "文件操作：多选、新建文件夹、重命名、批量重命名（加序号/查找替换）、移入自建回收站、复制/移动/粘贴、分享、属性。同卷删除/还原/移动直接改名秒完成（跨卷或 SAF 回退复制并显示字节进度/百分比）；操作后可「撤销」；同名冲突可保留两者/覆盖/跳过；属性页可看 SHA-256 与文件夹统计。\n" +
-                        "压缩包：独立页面逐层浏览目录、点内部文件先取到缓存直接预览、一键解压到同名文件夹（带进度可取消）；多选后「压缩」可打成 zip。\n" +
-                        "其他预览：相机 RAW（CR2/NEF/ARW/DNG/RAF/CR3 等）读取内嵌 JPEG 预览与拍摄信息；SVG 用关闭脚本的 WebView 渲染。\n" +
-                        "预览：Markdown/文本、Office(docx/xlsx/pptx)、EPUB 封面、压缩包目录、图片(含缩略图/EXIF)、PDF、音视频。\n" +
-                        "排序/筛选/递归搜索：用 arke-core 的 SortSpec、Query 语法与 filter_by_query；全盘索引用 arke-core IndexService 即输即搜。\n" +
-                        "视图：列表 / 网格 / 照片（按月分组原比例瀑布流）；每个文件夹记住自己的视图与排序。\n" +
-                        "PDF 阅读：可在设置里选「轻阅版」（连续滚动、双指缩放、页面总览、跳页、书签、三档夜间模式）或「Arke 原生」；轻阅版移植自 sslongxx/qingyue（MIT）。\n" +
-                        "加密压缩包输入密码、网络位置、索引覆盖 SAF 目录、文本编辑还没开始。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Arke 内核采用 AGPL-3.0 许可。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        title = "关于 Arke Android",
+        buttons = {
+            ArkePrimaryButton(text = "知道了", onClick = onDismiss)
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
-    )
+    ) {
+        Column(
+            modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("版本 0.9.0（毛坯 · 外观对齐）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text(
+                text = nativeVersion,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
+            )
+            Text(
+                "外观：对齐原版 Arke 的配色、字体与圆角规范——frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标、线框界面图标与琥珀色文件夹图标。设置页可选浅色 / 深色 / 跟随系统与 10 种强调色。\n" +
+                    "标签页与双栏：顶部标签页条可新建/切换/关闭，每个标签页有自己的位置栈；双栏模式下手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏可「复制到另栏 / 移到另栏」。\n" +
+                    "书签与最近：可收藏当前文件夹、一键回到最近访问的目录；顶栏标题或栏标题的定位按钮可输入路径直接跳转。\n" +
+                    "搜索增强：结果与当前目录筛选会高亮命中关键词；记录最近搜索关键词；结果显示所在位置路径。\n" +
+                    "文件操作：多选、新建文件夹、重命名、批量重命名、移入自建回收站、复制/移动/粘贴、分享、属性；可「撤销」，同名冲突可保留两者/覆盖/跳过；属性页可看 SHA-256 与文件夹统计。\n" +
+                    "压缩包：逐层浏览目录、点内部文件先取到缓存直接预览、一键解压到同名文件夹；多选后「压缩」可打成 zip。\n" +
+                    "其他预览：RAW 内嵌 JPEG 与拍摄信息；SVG 预览；Markdown/文本、Office、EPUB、图片(含缩略图/EXIF)、PDF、音视频。\n" +
+                    "PDF 阅读：设置里可选「轻阅版」或「Arke 原生」；轻阅版移植自 sslongxx/qingyue（MIT）。\n" +
+                    "加密压缩包输入密码、网络位置、索引覆盖 SAF 目录、文本编辑还没开始。",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.ink,
+            )
+            Text(
+                "Arke 内核与图标素材采用 AGPL-3.0 许可（Koimsurai/Arke）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
+            )
+        }
+    }
 }

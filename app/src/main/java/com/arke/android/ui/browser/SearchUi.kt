@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,18 +46,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.arke.android.R
 import com.arke.android.core.Entry
+import com.arke.android.ui.icons.ArkeEntryIcon
+import com.arke.android.ui.theme.Arke
+import com.arke.android.ui.theme.ArkeTextButton
 
 private val TYPE_CHIPS = listOf(
     "图片" to "type:image",
@@ -116,7 +124,7 @@ internal fun buildHighlighted(text: String, tokens: List<String>, color: Color):
             val mark = marks[i]
             while (i < text.length && marks[i] == mark) i++
             if (mark) {
-                withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) {
+                withStyle(SpanStyle(background = color.copy(alpha = 0.24f), fontWeight = FontWeight.SemiBold)) {
                     append(text.substring(start, i))
                 }
             } else {
@@ -136,14 +144,21 @@ internal fun SearchTopBar(
     onClose: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
+    val c = Arke.colors
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = c.ground,
+            navigationIconContentColor = c.ink,
+            actionIconContentColor = c.ink,
         ),
         navigationIcon = {
             IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "退出搜索")
+                Icon(
+                    painter = painterResource(R.drawable.ic_arke_arrow_left),
+                    contentDescription = "退出搜索",
+                    tint = c.ink,
+                )
             }
         },
         title = {
@@ -153,23 +168,31 @@ internal fun SearchTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
-                placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge) },
+                placeholder = {
+                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = c.subtle)
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = c.signal,
                 ),
             )
         },
         actions = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "清空搜索词")
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_close),
+                        contentDescription = "清空搜索词",
+                        tint = c.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         },
@@ -186,6 +209,7 @@ internal fun PaneSearchBar(
     onClose: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
+    val c = Arke.colors
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     Row(
         modifier = Modifier
@@ -194,7 +218,11 @@ internal fun PaneSearchBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "退出搜索")
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_arrow_left),
+                contentDescription = "退出搜索",
+                tint = c.ink,
+            )
         }
         TextField(
             value = query,
@@ -202,20 +230,27 @@ internal fun PaneSearchBar(
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focusRequester),
-            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
+            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = c.subtle) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.ink),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
+                cursorColor = c.signal,
             ),
         )
         if (query.isNotEmpty()) {
             IconButton(onClick = { onQueryChange("") }) {
-                Icon(Icons.Filled.Close, contentDescription = "清空搜索词")
+                Icon(
+                    painter = painterResource(R.drawable.ic_arke_close),
+                    contentDescription = "清空搜索词",
+                    tint = c.muted,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -239,16 +274,24 @@ private fun SearchChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val chipColors = FilterChipDefaults.filterChipColors(
+            containerColor = Color.Transparent,
+            labelColor = Arke.colors.muted,
+            selectedContainerColor = Arke.colors.signalWash,
+            selectedLabelColor = Arke.colors.ink,
+        )
         FilterChip(
             selected = global,
             onClick = { onGlobalChange(!global) },
             label = { Text("全盘搜索") },
+            colors = chipColors,
         )
         FilterChip(
             selected = recursive && !global,
             onClick = { onRecursiveChange(!recursive) },
             enabled = !global,
             label = { Text("包含子文件夹") },
+            colors = chipColors,
         )
         TYPE_CHIPS.forEach { (label, token) ->
             val active = hasQueryToken(query, token)
@@ -263,6 +306,7 @@ private fun SearchChipRow(
                     onQueryChange(next.joinToString(" "))
                 },
                 label = { Text(label) },
+                colors = chipColors,
             )
         }
     }
@@ -274,6 +318,7 @@ private fun SearchHistoryRow(
     onPick: (String) -> Unit,
     onClear: () -> Unit,
 ) {
+    val c = Arke.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -282,11 +327,11 @@ private fun SearchHistoryRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "最近搜索",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+                color = c.muted,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onClear) { Text("清空") }
+            ArkeTextButton(text = "清空", onClick = onClear)
         }
         Row(
             modifier = Modifier
@@ -385,7 +430,7 @@ private fun GlobalSearchResults(
                         if (ui.indexRootsLabel.isNotEmpty()) append(" · 覆盖 ${ui.indexRootsLabel}")
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Arke.colors.muted,
                 )
                 if (state.query.isNotBlank() && !hasContentTerm(state.query)) {
                     Text(
@@ -395,11 +440,11 @@ private fun GlobalSearchResults(
                             "命中 ${state.searchMatched} 项"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Arke.colors.muted,
                     )
                 }
             }
-            TextButton(onClick = onRebuild) { Text("重建索引") }
+            ArkeTextButton(text = "重建索引", onClick = onRebuild)
         }
         if (state.query.isNotBlank()) {
             if (hasContentTerm(state.query)) {
@@ -411,19 +456,19 @@ private fun GlobalSearchResults(
                     Text(
                         text = "全盘索引只匹配文件名和条件，不读文件内容。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Arke.colors.muted,
                     )
                     Text(
                         text = "要按内容找，请关掉「全盘搜索」并打开「包含子文件夹」，在当前文件夹里搜。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        color = Arke.colors.signal,
                     )
                 }
             } else if (state.searchTruncated || state.searchMatched > state.searchHits.size) {
                 Text(
                     text = "只列出前 ${state.searchHits.size} 项，关键词再具体一些可以缩小范围",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Arke.colors.muted,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                 )
             }
@@ -447,10 +492,6 @@ private fun GlobalSearchResults(
                     key = { index, item -> "${item.entry.node.key}#$index" },
                 ) { _, item ->
                     SearchHitRow(item = item, query = state.query, onClick = { onSearchHitClick(item) })
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 74.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
                 }
             }
 
@@ -459,6 +500,8 @@ private fun GlobalSearchResults(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 LinearProgressIndicator(
+                    color = Arke.colors.signal,
+                    trackColor = Arke.colors.wash,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
@@ -475,36 +518,37 @@ private fun GlobalSearchResults(
 
 @Composable
 private fun GlobalSearchHint(indexRootsLabel: String, modifier: Modifier = Modifier) {
+    val c = Arke.colors
     Column(
         modifier = modifier.padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = Icons.Filled.Search,
+            painter = painterResource(R.drawable.ic_arke_search),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(48.dp),
+            tint = c.subtle,
+            modifier = Modifier.size(44.dp),
         )
         Spacer(Modifier.height(10.dp))
-        Text("全盘即输即搜", style = MaterialTheme.typography.titleMedium)
+        Text("全盘即输即搜", style = MaterialTheme.typography.titleSmall, color = c.ink)
         Spacer(Modifier.height(6.dp))
         Text(
             text = "在${indexRootsLabel.ifEmpty { "本机存储" }}里按文件名搜索，输入即出结果；支持拼音首字母、模糊匹配和条件筛选：",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.muted,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = "ext:pdf   type:image   size:>10mb\ndm:today   file:   folder:",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = c.signal,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = "索引保存在应用目录里，下次打开直接可用；文件有变化时可点右上角「重建索引」。content: 内容搜索请在「包含子文件夹」里用。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            color = c.muted,
         )
     }
 }
@@ -530,13 +574,13 @@ private fun CurrentFolderFilter(
                     if (state.similarCount > 0) append(" · 其中 ${state.similarCount} 项为近似匹配")
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Arke.colors.muted,
             )
             if (hasContentTerm(state.query)) {
                 Text(
                     text = "content: 内容搜索需要打开「包含子文件夹」",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = Arke.colors.signal,
                 )
             }
         }
@@ -546,6 +590,7 @@ private fun CurrentFolderFilter(
             EntryList(
                 entries = state.visibleEntries,
                 selectedKeys = state.selectedKeys,
+                active = true,
                 modifier = Modifier.weight(1f),
                 highlightQuery = state.query,
                 onClick = onEntryClick,
@@ -579,27 +624,27 @@ private fun RecursiveResults(
                     append("已扫描 ${state.searchScanned} 项 · 命中 ${state.searchMatched} 项")
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Arke.colors.muted,
             )
             if (state.searchFromSaf) {
                 Text(
                     text = "SAF 目录：按名称和筛选条件搜索，不支持 content: 内容搜索",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Arke.colors.muted,
                 )
             }
             if (state.searchErrors > 0) {
                 Text(
                     text = "有 ${state.searchErrors} 个目录读取失败，已跳过",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Arke.colors.muted,
                 )
             }
             if (state.searchTruncated || state.searchMatched > state.searchHits.size) {
                 Text(
                     text = "只列出前 ${state.searchHits.size} 项，关键词再具体一些可以缩小范围",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Arke.colors.muted,
                 )
             }
         }
@@ -613,10 +658,6 @@ private fun RecursiveResults(
                     key = { index, item -> "${item.entry.node.key}#$index" },
                 ) { _, item ->
                     SearchHitRow(item = item, query = state.query, onClick = { onSearchHitClick(item) })
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 74.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
                 }
             }
 
@@ -625,6 +666,8 @@ private fun RecursiveResults(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 LinearProgressIndicator(
+                    color = Arke.colors.signal,
+                    trackColor = Arke.colors.wash,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
@@ -638,6 +681,7 @@ private fun RecursiveResults(
 
 @Composable
 private fun SearchHint(modifier: Modifier = Modifier) {
+    val c = Arke.colors
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -646,36 +690,37 @@ private fun SearchHint(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = Icons.Filled.Search,
+            painter = painterResource(R.drawable.ic_arke_search),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(48.dp),
+            tint = c.subtle,
+            modifier = Modifier.size(44.dp),
         )
         Spacer(Modifier.height(10.dp))
-        Text("搜索当前文件夹及子文件夹", style = MaterialTheme.typography.titleMedium)
+        Text("搜索当前文件夹及子文件夹", style = MaterialTheme.typography.titleSmall, color = c.ink)
         Spacer(Modifier.height(6.dp))
         Text(
             text = "直接输入名称即可，支持拼音首字母和多个词；也可以加条件：",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.muted,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = "ext:pdf   type:image   size:>10mb\ndm:today   file:   folder:   content:关键词",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = c.signal,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = "content: 会读取本地文件内容，SAF 目录不支持；关掉「包含子文件夹」则只在当前目录筛选。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            color = c.muted,
         )
     }
 }
 
 @Composable
 private fun SearchHitRow(item: SearchResultItem, query: String, onClick: () -> Unit) {
+    val c = Arke.colors
     val entry = item.entry
     val location = if (item.relativePath.isNotEmpty() && item.relativePath != entry.name) {
         item.relativePath
@@ -683,7 +728,7 @@ private fun SearchHitRow(item: SearchResultItem, query: String, onClick: () -> U
         entrySubtitle(entry).orEmpty()
     }
     val tokens = remember(query) { highlightTokens(query) }
-    val highlightColor = MaterialTheme.colorScheme.primary
+    val highlightColor = c.signal
     val nameText = remember(entry.name, tokens, highlightColor) {
         buildHighlighted(entry.name, tokens, highlightColor)
     }
@@ -694,46 +739,39 @@ private fun SearchHitRow(item: SearchResultItem, query: String, onClick: () -> U
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.size(40.dp),
-        ) {
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             if (canThumbnail(entry, folders = false)) {
-                EntryThumb(entry, modifier = Modifier.fillMaxSize())
+                EntryThumb(
+                    entry = entry,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
             } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = entryIcon(entry),
-                        contentDescription = null,
-                        tint = if (entry.isDirectory) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                ArkeEntryIcon(entry = entry, size = 30.dp)
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = nameText,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (entry.isDirectory) FontWeight.Medium else FontWeight.Normal,
+                color = c.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (location.isNotEmpty()) {
                 Text(
                     text = location,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.MiddleEllipsis,
                 )
@@ -741,8 +779,8 @@ private fun SearchHitRow(item: SearchResultItem, query: String, onClick: () -> U
             if (snippetText != null) {
                 Text(
                     text = snippetText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -756,23 +794,25 @@ internal fun FilterEmptyState(
     modifier: Modifier = Modifier,
     hint: String = "换个关键词，或者打开「包含子文件夹」搜索更深一层。",
 ) {
+    val c = Arke.colors
     Column(
         modifier = modifier.padding(horizontal = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.Search,
+            painter = painterResource(R.drawable.ic_arke_search),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(44.dp),
+            tint = c.subtle,
+            modifier = Modifier.size(40.dp),
         )
         Spacer(Modifier.height(8.dp))
-        Text("没有匹配的项", style = MaterialTheme.typography.titleMedium)
+        Text("没有匹配的项", style = MaterialTheme.typography.titleSmall, color = c.ink)
+        Spacer(Modifier.height(2.dp))
         Text(
             text = hint,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.muted,
         )
     }
 }
