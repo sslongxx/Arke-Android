@@ -1,5 +1,6 @@
 Arke
 Copyright (C) 2026 Koimsurai
+https://github.com/Koimsurai/Arke
 
 This program is free software: you can redistribute it and/or modify it under the terms of the
 GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
@@ -12,18 +13,37 @@ of the license requires.
 
 Arke Android — modified version
 Copyright (C) 2026 sslongxx
+https://github.com/sslongxx/Arke-Android
 
 Based on Arke (https://github.com/Koimsurai/Arke), Copyright (C) 2026 Koimsurai, licensed under
 the GNU Affero General Public License, version 3 only.
 
-Changes: Android port with a Kotlin + Jetpack Compose UI, a Rust JNI bridge reusing arke-core /
-arke-formats, Storage Access Framework support, touch-oriented file management, an integrated
-PDF reader adapted from qingyue (https://github.com/sslongxx/qingyue, MIT), and a UI theme,
-color tokens, folder/file-type icons and wireframe UI icons derived from the original Arke
-desktop app's design system and assets (crates/ui). The PDF reader UI has been restyled to use
-the Arke theme instead of its original colors. See README.md, THIRD_PARTY_NOTICES.md and the git
-history for details.
+Summary of changes (see README.md, CHANGELOG.md, THIRD_PARTY_NOTICES.md and the git history for
+the full description):
+
+- Added an Android application built with Kotlin and Jetpack Compose, with a Rust JNI bridge that
+  reuses arke-core and arke-formats (sorting, filtering, recursive search, persistent whole-device
+  index, archive listing/extraction, Markdown/text/Office/EPUB/image metadata/RAW preview).
+- Added a unified storage abstraction over local files and Android Storage Access Framework
+  documents, a touch-oriented file manager UI (multi-tab and dual-pane browsing, list/grid/photo
+  views, bookmarks and recent places, path jump, search highlighting and history, batch rename,
+  conflict prompts, properties, in-app trash, zip creation), and file previews for text, Markdown,
+  code, OOXML Office files, EPUB covers, images, camera RAW, SVG, audio, video, archives and PDF.
+- Added an integrated PDF reader adapted and rewritten from qingyue
+  (https://github.com/sslongxx/qingyue, MIT) for continuous scrolling, pinch zoom, page overview,
+  bookmarks and night modes; its UI has been restyled to follow the Arke theme.
+- Added a UI theme system and icon set derived from the original Arke desktop application's design
+  tokens and assets (crates/ui): semantic colors, light/dark palettes, accent colors, typography,
+  corner radii, folder color layers, colored file-type icons and wireframe UI icons converted from
+  upstream SVG templates into Android vector drawables. No upstream Rust UI source code is copied;
+  the derived icon assets and theme tokens are distributed under AGPL-3.0-only as well.
+- Fixed Android-side issues (image decode bounds checks, PDF file-descriptor handling, archive
+  extraction paths, and others) documented in CHANGELOG.md.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the
 GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
 See LICENSE for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+Affero General Public License for more details.

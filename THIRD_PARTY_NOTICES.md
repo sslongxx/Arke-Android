@@ -1,11 +1,46 @@
-# 第三方许可
+# 第三方组件与开源许可声明
 
-## 轻阅查看器 · Leaf viewer（sslongxx/qingyue）
+Arke Android 自身以 **AGPL-3.0-only** 分发（完整文本见仓库根目录 [LICENSE](LICENSE)）。
+本文件列出项目使用、移植或派生的第三方作品及其许可。应用内暂未内置许可清单页，正式上架前需补齐。
 
-Arke Android 的「轻阅版」PDF 阅读器（`app/src/main/java/com/arke/android/ui/preview/pdf/`）
-移植并改写了 [sslongxx/qingyue](https://github.com/sslongxx/qingyue) 的 PDF 阅读实现
-（PdfPageView、ZoomScrollView、PageOverviewView、PageOverviewGeometry、PageOverviewPainter、
-ThumbCache、FastScrollGeometry、FastScrollPainter、NightFilter、RenderWindow、Bookmarks、QuickSteps 等）。
+---
+
+## 1. Arke（Koimsurai/Arke）— AGPL-3.0-only
+
+- 上游：<https://github.com/Koimsurai/Arke>
+- 版权：Copyright (C) 2026 Koimsurai 及 Arke 贡献者
+- 固定提交：`5336b7c2c0c8b4e9ecea9019e949df6c61feb747`（见 `rust/Cargo.toml`）
+- 许可：GNU Affero General Public License, version 3 only
+
+**复用方式**
+
+1. **Rust 内核**：通过 cargo git 依赖直接复用 `arke-core`、`arke-formats` 等 crate，
+   `rust/arke-android-bridge` 只做 JNI 参数搬运与结果封装，未修改上游源码。
+   修改说明见 [NOTICE](NOTICE)。
+2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、
+   琥珀色分层文件夹图标、单色线框界面图标（共 241 个），以及 `app/src/main/java/com/arke/android/ui/theme/`
+   下的配色、文件夹色层、字体、圆角与强调色预设，均由原版桌面应用的设计规范与 SVG 模板转换而来：
+   涉及上游 `crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs` 等。
+   图标模板按原版 OKLCH 规则着色后转为 Android VectorDrawable，未复制其 Rust 源码。
+   这些派生素材同样以 **AGPL-3.0-only** 分发。
+
+AGPL-3.0 要求分发修改版本时保留版权声明、注明修改并附完整许可文本；本仓库已通过
+[NOTICE](NOTICE) 与 [LICENSE](LICENSE) 满足。
+
+---
+
+## 2. 轻阅查看器 / Leaf viewer（sslongxx/qingyue）— MIT
+
+- 上游：<https://github.com/sslongxx/qingyue>
+- 版权：Copyright (c) 2026 sslongxx
+- 涉及文件：`app/src/main/java/com/arke/android/ui/preview/pdf/`
+  （`QingYuePdfView.kt`、`PdfZoomScrollView.kt`、`QingYuePdfOverviewView.kt`、`PdfOverviewSupport.kt`、
+  `PdfFastScroll.kt`、`NightFilter.kt`、`PdfBookmarks.kt`、`QingYuePdfPrefs.kt`、`QingYuePdfReader.kt`）
+
+Arke Android 的「轻阅版」PDF 阅读器移植并改写了轻阅的阅读实现（PdfPageView、ZoomScrollView、
+PageOverviewView、PageOverviewGeometry、PageOverviewPainter、ThumbCache、FastScrollGeometry、
+FastScrollPainter、NightFilter、RenderWindow、Bookmarks、QuickSteps 等）。0.9.0 起对其 Compose 界面壳
+与原生绘制配色做了改写，使其跟随 Arke 主题与强调色；手势、渲染与阅读逻辑仍来自轻阅。
 
 ```
 MIT License
@@ -31,17 +66,48 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Arke（Koimsurai/Arke）
+---
 
-本工程复用其 `arke-formats`、`arke-core` 等 Rust crate，采用 **AGPL-3.0**。
+## 3. Android Jetpack / Compose / Material — Apache-2.0
 
-### 视觉素材与设计令牌
+依赖版本见 `gradle/libs.versions.toml`。以下组件以 **Apache License 2.0** 分发：
 
-0.9.0 起，`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、琥珀色文件夹图标与单色线框界面图标，
-以及 `ui/theme/Theme.kt` 里的配色、间距、圆角、字号与强调色预设，均由原版 Arke 桌面应用
-（`crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs`）的素材与设计规范
-转换而来（SVG 模板按 OKLCH 规则着色后转为 Android VectorDrawable；未复制其 Rust 源码）。
-这些派生素材同样以 **AGPL-3.0** 分发，版权归 Koimsurai 及 Arke 贡献者所有。
+| 组件 | 用途 |
+| --- | --- |
+| `androidx.core:core-ktx` | 核心 Kotlin 扩展 |
+| `androidx.activity:activity-compose` | Compose 入口 Activity |
+| `androidx.lifecycle:lifecycle-runtime-ktx` / `lifecycle-viewmodel-compose` | 生命周期与 ViewModel |
+| `androidx.documentfile:documentfile` | SAF 目录访问 |
+| `androidx.exifinterface:exifinterface` | EXIF 方向读取 |
+| `androidx.compose:compose-bom` 及 `ui` / `ui-graphics` / `material3` / `material-icons-extended` | Jetpack Compose 与 Material 3 界面 |
+| `androidx.core:core`（FileProvider 等传递依赖） | 文件共享 |
 
-轻阅版 PDF 阅读器的界面壳（`QingYuePdfReader.kt` 等）在 0.9.0 中做了配色与对话框风格改写，
-使其跟随 Arke 主题与强调色；手势、渲染与阅读逻辑仍来自 sslongxx/qingyue（MIT）。
+Apache-2.0 全文：<https://www.apache.org/licenses/LICENSE-2.0>
+
+---
+
+## 4. Kotlin 与协程 — Apache-2.0
+
+- Kotlin 标准库与编译器插件（`org.jetbrains.kotlin`）：Copyright JetBrains s.r.o.，Apache-2.0
+- `kotlinx.coroutines`（Compose / Lifecycle 传递依赖）：Copyright JetBrains s.r.o.，Apache-2.0
+
+---
+
+## 5. Rust 桥接层依赖
+
+- `jni` crate（<https://github.com/jni-rs/jni-rs>）：MIT / Apache-2.0 双许可
+- `arke-core`、`arke-formats` 及其传递依赖：来自 Koimsurai/Arke（AGPL-3.0-only）。
+  完整的 crate 依赖树可用 `cd rust && cargo tree` 查看。
+
+---
+
+## 6. 打包产物说明
+
+- `app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so` 由 `rust/arke-android-bridge` 交叉编译得到，
+  包含上述 Arke crate 的代码，受 AGPL-3.0-only 约束。
+- 其余图标、颜色与字体定义为本项目自制或派生素材，未引入第三方商业字体或付费素材。
+
+---
+
+如需就许可问题联系维护者，请通过 GitHub 仓库的 Issue 反馈：
+<https://github.com/sslongxx/Arke-Android/issues>
