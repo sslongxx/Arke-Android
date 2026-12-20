@@ -1,0 +1,21 @@
+[package]
+name = "arke-android-bridge"
+description = "JNI bridge: exposes Arke's platform-independent Rust core to the Android app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "arke_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arke-formats.workspace = true
+arke-core.workspace = true
+jni.workspace = true
+
+[dev-dependencies]
+# 只在测试里构造最小 docx / zip 样例
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

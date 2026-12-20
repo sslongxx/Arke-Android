@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["arke-android-bridge"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.100"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+# 固定的 Arke 上游提交（main @ 2026-12-19）。换版本时只改这里并重新跑 scripts/build-rust.sh。
+arke-formats = { git = "https://github.com/Koimsurai/Arke", rev = "5336b7c2c0c8b4e9ecea9019e949df6c61feb747" }
+# arke-core：压缩包目录预览（archive::list）、排序/筛选/递归搜索（sort / filter / search）。
+arke-core = { git = "https://github.com/Koimsurai/Arke", rev = "5336b7c2c0c8b4e9ecea9019e949df6c61feb747" }
+jni = "0.21"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

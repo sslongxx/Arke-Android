@@ -1,0 +1,26 @@
+Arke
+Copyright (C) 2026 Koimsurai
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
+See LICENSE for the full text.
+
+If you distribute a modified version, keep this notice and state that you changed it, as section 5
+of the license requires.
+
+------------------------------------------------------------------------
+
+Arke Android — modified version
+Copyright (C) 2026 sslongxx
+
+Based on Arke (https://github.com/Koimsurai/Arke), Copyright (C) 2026 Koimsurai, licensed under
+the GNU Affero General Public License, version 3 only.
+
+Changes: Android port with a Kotlin + Jetpack Compose UI, a Rust JNI bridge reusing arke-core /
+arke-formats, Storage Access Framework support, touch-oriented file management, and an integrated
+PDF reader adapted from qingyue (https://github.com/sslongxx/qingyue, MIT). See README.md,
+THIRD_PARTY_NOTICES.md and the git history for details.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
+See LICENSE for the full text.

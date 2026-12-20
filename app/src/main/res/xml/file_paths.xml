@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 内部存储 / SD 卡上的真实路径 -->
+    <external-path name="external" path="." />
+    <!-- 应用专属外部目录（示例文件、回收站） -->
+    <external-files-path name="app_external" path="." />
+    <!-- 兜底覆盖可移除卷等其他挂载点；每次只按单个文件的 URI 临时授权 -->
+    <root-path name="root" path="." />
+</paths>
