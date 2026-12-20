@@ -1,11 +1,13 @@
-# Arke Android（毛坯 0.7.0）
+# Arke Android（毛坯 0.8.0）
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c)](LICENSE)
 
 把 [Koimsurai/Arke](https://github.com/Koimsurai/Arke) 里**平台无关的 Rust 内核**复用到 Android 的起步工程。
 不是完整版：先把“能直接复用的用上、不影响总体功能的先搭框架”，一步步把文件管理器的基本盘搭起来。
 
-0.7.0 已经具备一个能用的小型文件管理器：浏览整机存储、多选与常用文件操作（自建回收站、同卷秒移、字节进度、撤销、同名冲突询问、批量重命名、属性页 SHA-256）、
+0.8.0 已经具备一个能用的小型文件管理器：**多标签页与双栏**（手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏「复制到另栏 / 移到另栏」）、
+**书签与最近位置**、**路径直接跳转**（绝对路径、`内部存储/…`、相对当前目录）、搜索关键词高亮 / 搜索历史 / 结果显示所在路径，
+浏览整机存储、多选与常用文件操作（自建回收站、同卷秒移、字节进度、撤销、同名冲突询问、批量重命名、属性页 SHA-256）、
 压缩包逐层浏览 / 直接预览内部文件 / 解压（带进度可取消）/ 选中压缩为 zip、相机 RAW 嵌入预览与 SVG 预览、
 按格式分派的预览，**arke-core 的排序 / 当前目录筛选 / 递归搜索 / 全盘持久索引**（自然排序、类型排序、拼音与模糊匹配、
 `ext:` `size:` `dm:` `type:` 等语法、`content:` 内容搜索），**列表 / 网格 / 照片三种视图、每文件夹记住视图与排序、
@@ -25,7 +27,7 @@
 | 视图与缩略图 | 已接入 | 列表 / 网格 / 照片三种视图；照片视图按月分组、按原比例不裁切排列；缩略图覆盖图片（含 EXIF 方向）、视频首帧、PDF 首页、文件夹内图片四宫格拼图 |
 | 每文件夹记忆 | 已接入 | 每个文件夹的视图与排序存入 SharedPreferences（JSON），未设过的文件夹沿上级继承（本机沿路径、SAF 沿授权树分段），「存储位置」页的设置作为默认 |
 | 当前目录筛选（`arke-core::filter`） | 已接入 | 复用 `Query` 解析 + `filter_by_query`：支持 `ext:` `size:` `dm:` `type:` `file:` `folder:` 与 `*`/`?` 通配；名称按输入、拼音首字母、模糊回退三层匹配；界面显示命中数与近似匹配条数 |
-| 递归搜索（`arke-core::search`） | 已接入 | 真实路径下走 `SearchService` + `RealFs`（模糊评分排序、拼音、`content:` 读取文件内容找首个匹配行、进度/取消）；SAF 目录由 Kotlin 逐层遍历并调用内核 `filter_by_query`（无 `content:`）。最多回传 500 条，SAF 最多扫描 20 万项 |
+| 递归搜索（`arke-core::search`） | 已接入 | 真实路径下走 `SearchService` + `RealFs`（模糊评分排序、拼音、`content:` 读取文件内容找首个匹配行、进度/取消）；SAF 目录由 Kotlin 逐层遍历并调用内核 `filter_by_query`（无 `content:`）。最多回传 500 条，SAF 最多扫描 20 万项。结果与当前目录筛选高亮命中关键词、显示所在位置；关键词记入最近搜索（最多 20 条） |
 | 全盘文件名索引（`arke-core::index_service`） | 已接入 | 对内部存储 / 可移除卷（未授权时是应用专属目录）建立持久索引，缓存在应用私有目录 `files/index/index.bin`；首次后台遍历、之后启动直接 mmap 读取并做增量刷新；搜索页「全盘搜索」即输即搜，支持拼音 / 模糊与 `ext:` `size:` `dm:` `type:` 筛选；最多收录 30 万项、一次列 300 条；`content:` 不适用于全盘索引 |
 | 多选与文件操作 | 已接入 | 长按多选/全选；新建文件夹、重命名、批量重命名（加序号/查找替换，带预览）、复制/移动（剪贴板 + 粘贴到此）、移入回收站、分享、打开方式、属性 |
 | 操作可靠性 | 已接入 | 本机同卷删除/还原/移动直接 `renameTo` 秒完成（跨卷或 SAF 回退复制，并显示已复制字节/总大小/百分比）；删除、重命名、新建文件夹、粘贴/移动后提示条可点「撤销」；粘贴遇同名逐项询问 保留两者/覆盖/跳过（可全部应用，覆盖文件夹有警示）；属性页算 SHA-256、统计文件夹条目数与总大小；防把文件夹粘进自身、防删除回收站自身 |
@@ -40,15 +42,18 @@
 | `arke-core` / `arke-formats` 其他能力 | 部分 | 已用：`entry` / `sort` / `filter` / `search` / `archive` / `index_service` / `index_query`，以及 `formats` 的 `text` / `markdown` / `highlight` / `office` / `epub` / `photo_header` / `exif` / `raw`；未用：分组与多列布局（`collate` / `compare`）、`thumbs` 缩略图管线（安卓走系统解码）、`content` 内容检索（PDF / Office 正文搜索） |
 | `arke-remote`（SFTP / WebDAV / FTP） | 未做 | 后续作为“网络位置”入口 |
 | 任务暂停/恢复、重做、暂存架、系统回收站 | 未做 | 撤销只保留最近一次操作；系统回收站仅支持媒体文件且需逐次系统确认，暂不接入 |
-| 多标签、双栏 | 未做 | 手机不适合照搬桌面布局；平板可考虑双栏 |
+| 多标签页与双栏 | 已接入 | 顶部标签页条可新建 / 切换 / 关闭标签，每个标签页有自己的位置栈；右端开关双栏：手机上下分栏、宽度 ≥ 600dp 左右分栏。每栏独立路径 / 视图 / 选中 / 搜索，点栏标题切换活动栏；选区栏可「复制到另栏 / 移到另栏」；栏标题定位按钮直接跳转路径 |
+| 书签与最近 / 路径跳转 | 已接入 | 菜单或顶栏书签入口打开「书签与最近」：收藏当前文件夹、从最近列表加书签/清空，点一下在活动栏打开；自动记录最近 30 个访问目录（去重）。顶栏标题或栏标题可输入路径跳转：绝对路径、`内部存储/…` / SD 卡名 / `应用专属目录/…`、相对当前目录的 `../文件夹`，跳转后返回键按完整上级链逐级返回 |
 
 ## 架构
 
 ```
 app/                             Kotlin + Jetpack Compose
-  ui/browser/BrowserScreen.kt    文件列表、搜索栏与筛选/结果视图、多选栏、剪贴板栏、新建/重命名/删除确认
+  ui/browser/BrowserScreen.kt    标签页 + 单/双栏宿主、顶栏与菜单、文件列表/网格/照片、选区栏、剪贴板栏、各类确认框
+  ui/browser/PlacesUi.kt         标签页条、双栏栏标题、书签与最近底部面板、路径跳转对话框
+  ui/browser/SearchUi.kt         搜索栏、筛选/递归/全盘结果视图、搜索历史、关键词高亮
   ui/browser/OperationDialogs.kt 同名冲突询问、批量重命名（预览）、属性页（SHA-256 / 文件夹统计）
-  ui/browser/BrowserViewModel.kt 位置栈 + 列目录 + 排序/筛选/递归搜索 + 多选 + 文件操作（带进度、可取消、撤销、冲突挂起）
+  ui/browser/BrowserViewModel.kt 多标签页/双栏/每栏位置栈 + 列目录 + 排序/筛选/递归搜索 + 多选 + 文件操作（带进度、可取消、撤销、冲突挂起）+ 书签/最近/搜索历史
   ui/preview/PreviewScreen.kt    按扩展名分派：HTML / 图片 / RAW / SVG / EPUB / 视频 / 音频 / PDF（按设置选阅读器）/ 压缩包
   ui/preview/ArchiveScreen.kt    压缩包目录浏览（逐层进入）、内部文件取到缓存预览、解压进度对话框
   ui/preview/SpecialPreviews.kt  RAW 嵌入预览（采样解码 + 方向 + 拍摄信息）、SVG 预览
@@ -61,11 +66,12 @@ app/                             Kotlin + Jetpack Compose
     NightFilter.kt               智能反色（灰阶反色、彩色保留）
     PdfBookmarks.kt / QingYuePdfPrefs.kt  书签与本机阅读偏好（页码/倍率/夜间/常亮）
     QingYuePdfReader.kt          Compose 壳：悬浮顶栏、倍率滑块+页码胶囊、更多面板、对话框
-  core/AppSettings.kt            应用设置（PDF 阅读器：轻阅版 / Arke 原生，默认轻阅版）
+  core/AppSettings.kt            应用设置（PDF 阅读器：轻阅版 / Arke 原生，默认轻阅版；最近搜索历史）
+  core/PlacesStore.kt            书签与最近访问（PlaceRef：本机路径 / SAF 授权树 + 分段，JSON 存 SharedPreferences）
   ui/trash/TrashScreen.kt        回收站列表、还原、永久删除、清空
   core/StorageNode.kt            StorageNode 统一接口：LocalNode（File）+ SafNode（DocumentFile）
   core/NodeIo.kt                 流式复制（可取消/清半成品）、同名加序号、文件名校验
-  core/Storage.kt                Entry / Place / StorageRepository（列目录、存储卷、索引根目录、文件操作、冲突决策、批量重命名、撤销）
+  core/Storage.kt                Entry / Place / StorageRepository（列目录、存储卷、索引根目录、文件操作、冲突决策、批量重命名、撤销、位置引用/路径解析/上级链）
   core/BatchRename.kt            批量重命名规则（序号 / 查找替换）与冲突自动编号计划
   core/FileInspect.kt            属性页计算：流式 SHA-256、文件夹条目数与总大小
   core/ZipCreator.kt             把选中项流式压成 zip（跳过符号链接/防目录环、可取消、失败删半成品）
@@ -133,8 +139,8 @@ NDK 27.3.13750724（只有重编 Rust 才需要）、Rust 1.100.0（`rust-toolch
 # 1) Android APK（默认使用已提交的 .so）
 ./gradlew :app:assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
-# 仓库里已附一份构建好的调试包：dist/arke-android-0.7.0-debug.apk
-# 也可以从 Releases 下载：https://github.com/sslongxx/Arke-Android/releases
+# 本次构建的调试包已复制到 dist/arke-android-0.8.0-debug.apk（dist/ 已加入 .gitignore，发布时上传到 Releases）
+# Releases 页面：https://github.com/sslongxx/Arke-Android/releases
 
 # 2) 只在改了 Rust 桥接层或升级了 Arke 版本时重编 .so
 export ANDROID_HOME=/path/to/android-sdk   # 或设置 ANDROID_NDK_HOME
@@ -267,10 +273,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 0.7.0 的压缩包逐层浏览 / 内部文件预览 / 解压（后台进度与取消）/ 压缩为 zip、RAW 内嵌预览、SVG 预览**尚未实机走查**；
   Rust 侧 `cargo test` 21 项通过（新增压缩包按路径列目录、后台解压、取单文件 2 项），
   `scripts/build-rust.sh` 重新产出两个 ABI 的 `.so`（24 个 JNI 符号），Kotlin 编译与 APK 打包验证通过。
+- 0.8.0 的标签页、双栏、书签与最近、路径跳转、搜索高亮/历史/结果显示路径**尚未实机走查**；
+  本轮只改 Kotlin 层（Rust 未改），Kotlin 编译与 APK 打包验证通过。
 
 ## 已知限制 / 后续里程碑
 
-**已经承认的毛坯差距（0.7.0）**
+**已经承认的毛坯差距（0.8.0）**
 - 全盘索引只覆盖本地卷（授权后的内部存储 / 可移除卷；未授权时只有应用专属目录），SAF 授权目录不进入索引；
   索引里只有名称、大小、修改时间和类型，不支持 `content:`，一次最多列 300 条，最多收录 30 万项，
   并跳过 `node_modules` / `.git` / `target` 这类构建目录。
@@ -282,6 +290,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   照片视图固定按月分组（按修改时间倒序），不跟随当前排序字段；缩略图只有内存缓存（进程退出后重新解码），
   文件夹拼图只取前 4 张图片；加密 PDF 或没有关键帧的视频只能显示占位图标。
 - 每文件夹记忆只保存视图与排序，不保存“显示隐藏文件”等其它开关；SAF 目录按授权树分段继承。
+- 标签页标题显示该标签第一栏的位置；同时打开很多标签时标签条横向滚动。双栏时两个栏共用顶部搜索/底部操作栏，操作对象是当前活动栏；
+  两栏可以各自保留选中项，但底部选区栏只显示活动栏的选中。双栏的两个栏只在同一标签页内配对，不能跨标签页复制。
+- 书签与最近只记录目录（不记录文件/存储位置页）；SAF 书签依赖持久授权，授权失效后提示位置已不存在；最近最多 30 条、搜索历史最多 20 条。
+  路径跳转只支持本机真实路径与相对本机当前目录的路径，不支持直接输入 `content://` URI。
+- 搜索高亮只按关键词字面子串（忽略大小写）标色，不覆盖拼音/模糊命中的位置；`ext:` 等条件词不做高亮。
 - 轻阅版 PDF 阅读器：未移植内部链接跳页（目录/交叉引用点击跳转）；页位图缓存只在内存（进程退出后重新渲染），
   不支持 PDF 文本搜索/选择/复制，不支持横向翻页或双页模式；SAF 来源的 PDF 会复制一份到应用缓存再打开；
   书签与阅读进度按文档地址（本机路径 / SAF URI）保存，文件移动后会丢失。
@@ -299,11 +312,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 其他应用的 `Android/data`、`Android/obb` 受系统限制，即使有所有文件访问也读不到。
 - 回收站放在应用专属目录，卸载应用即清空；还原要求原父目录仍存在（SAF 原目录被删会还原失败）。
 
-**建议的后续顺序**
-1. **搜索与主页打磨**：搜索命中高亮、搜索历史、收藏与最近文件、SAF 目录纳入全盘索引。
-2. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
-3. **平板布局**：双栏同步/对比、多标签（手机端仍保持单栏）。
-4. **预览补完**：EPUB 正文、旧版 Office、压缩包密码 / 解压到自选目录、RAW 缩略图。
+**建议的后续顺序（0.9.0 起）**
+1. **文本/代码编辑**：就地保存、编码检测与切换、撤销重做、查找替换、行号，复用 `arke-formats::highlight`。
+2. **压缩包深度**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
+3. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
+4. **预览与系统打磨**：EPUB 正文、旧版 Office、RAW 缩略图、SAF 目录纳入全盘索引、设置/主题/多语言/Kotlin 单测。
 
 ## 许可
 

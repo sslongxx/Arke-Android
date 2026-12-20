@@ -398,6 +398,153 @@ class StorageRepository(private val context: Context) {
         return absolutePath
     }
 
+    /** 把当前文件夹保存成可持久化的位置引用（书签 / 最近）。 */
+    fun refOf(place: Place.Folder): PlaceRef = when (val node = place.node) {
+        is LocalNode -> PlaceRef(label = place.displayName, path = node.file.absolutePath)
+        is SafNode -> PlaceRef(
+            label = place.displayName,
+            path = "",
+            treeUri = node.treeUri.toString(),
+            segments = node.segments,
+        )
+    }
+
+    /** 把保存的位置引用还原成可浏览的目录；目录已删除或授权失效时返回 null。 */
+    fun resolveRef(ref: PlaceRef): Place.Folder? {
+        val tree = ref.treeUri
+        if (tree != null) {
+            val uri = runCatching { Uri.parse(tree) }.getOrNull() ?: return null
+            val doc = resolveSaf(context, uri, ref.segments) ?: return null
+            if (!doc.isDirectory) return null
+            val node = SafNode(context, doc, uri, ref.segments)
+            val title = ref.label.takeIf { it.isNotBlank() && it != doc.name }
+            return Place.Folder(node, title = title)
+        }
+        val file = File(ref.path)
+        if (!file.isDirectory) return null
+        val title = ref.label.takeIf { it.isNotBlank() && it != file.name }
+        return Place.Folder(LocalNode(file), title = title)
+    }
+
+    /**
+     * 从卷根到目标文件夹的完整位置链，跳转后按返回键可以自然逐级向上。
+     * 不在已知卷内的路径（极少见）只返回自身。
+     */
+    fun chainTo(place: Place.Folder): List<Place.Folder> = when (val node = place.node) {
+        is LocalNode -> {
+            val roots = buildList {
+                add("内部存储" to primaryStorage())
+                addAll(removableVolumes())
+                add("应用专属目录" to appHome())
+            }
+            val target = node.file.absolutePath
+            val match = roots
+                .filter { (_, dir) ->
+                    val base = dir.absolutePath
+                    target == base || target.startsWith("$base/")
+                }
+                .maxByOrNull { it.second.absolutePath.length }
+            if (match == null) {
+                listOf(place)
+            } else {
+                val (label, root) = match
+                val out = mutableListOf<Place.Folder>()
+                out += Place.Folder(LocalNode(root), title = label)
+                val rest = target.removePrefix(root.absolutePath).trim('/')
+                var cur = root
+                if (rest.isNotEmpty()) {
+                    for (part in rest.split('/')) {
+                        if (part.isEmpty()) continue
+                        cur = File(cur, part)
+                        out += Place.Folder(LocalNode(cur))
+                    }
+                }
+                val explicitTitle = place.title
+                if (out.isNotEmpty() && explicitTitle != null && explicitTitle != out.last().displayName) {
+                    val lastNode = out.last().node
+                    out[out.size - 1] = Place.Folder(lastNode, title = explicitTitle)
+                }
+                out
+            }
+        }
+
+        is SafNode -> {
+            val tree = node.treeUri
+            val rootDoc = DocumentFile.fromTreeUri(context, tree)
+            if (rootDoc == null) {
+                listOf(place)
+            } else {
+                val out = mutableListOf<Place.Folder>()
+                val rootTitle = if (node.segments.isEmpty()) place.displayName else rootDoc.name ?: "已选文件夹"
+                out += Place.Folder(SafNode(context, rootDoc, tree, emptyList()), title = rootTitle)
+                for (size in 1..node.segments.size) {
+                    val segs = node.segments.take(size)
+                    val doc = resolveSaf(context, tree, segs) ?: break
+                    if (!doc.isDirectory) break
+                    out += Place.Folder(SafNode(context, doc, tree, segs))
+                }
+                if (out.isEmpty()) {
+                    listOf(place)
+                } else {
+                    val last = out.last()
+                    val explicitTitle = place.title
+                    if (last.node.key == node.key && explicitTitle != null && explicitTitle != last.displayName) {
+                        out[out.size - 1] = Place.Folder(node, title = explicitTitle)
+                    }
+                    out
+                }
+            }
+        }
+    }
+
+    /**
+     * 解析「跳转路径」输入：
+     *  - 绝对路径：/storage/emulated/0/DCIM
+     *  - 卷名路径：内部存储/DCIM、<SD 卡名>/Download、应用专属目录/Arke
+     *  - 相对路径：../Download、子文件夹名（相对当前栏所在文件夹，支持 .. 与本机路径）
+     */
+    fun resolvePathInput(raw: String, relativeTo: Place.Folder?): Place.Folder? {
+        val text = raw.trim().replace('\\', '/')
+        if (text.isEmpty()) return null
+        if (text.startsWith("/")) {
+            val raw = File(text)
+            val file = runCatching { raw.canonicalFile }.getOrDefault(raw)
+            return if (file.isDirectory) Place.Folder(LocalNode(file)) else null
+        }
+        val roots = buildList {
+            add("内部存储" to primaryStorage())
+            addAll(removableVolumes())
+            add("应用专属目录" to appHome())
+        }
+        for ((label, dir) in roots) {
+            if (text == label) return Place.Folder(LocalNode(dir), title = label)
+            if (text.startsWith("$label/")) {
+                val rest = text.removePrefix("$label/").trim('/')
+                var cur = dir
+                for (part in rest.split('/')) {
+                    if (part.isEmpty() || part == ".") continue
+                    if (part == "..") {
+                        cur = cur.parentFile ?: return null
+                        continue
+                    }
+                    cur = File(cur, part)
+                }
+                return if (cur.isDirectory) Place.Folder(LocalNode(cur)) else null
+            }
+        }
+        val base = (relativeTo?.node as? LocalNode)?.file ?: return null
+        var cur = base
+        for (part in text.split('/')) {
+            if (part.isEmpty() || part == ".") continue
+            if (part == "..") {
+                cur = cur.parentFile ?: return null
+                continue
+            }
+            cur = File(cur, part)
+        }
+        return if (cur.isDirectory) Place.Folder(LocalNode(cur)) else null
+    }
+
     private fun primaryStorage(): File =
         @Suppress("DEPRECATION") Environment.getExternalStorageDirectory()
 

@@ -22,7 +22,27 @@ class AppSettings(context: Context) {
             sp.edit().putString(KEY_PDF_READER, value.name).apply()
         }
 
+    /** 最近搜索过的关键词（最新的在前，最多 20 条）。 */
+    fun recentQueries(): List<String> =
+        sp.getString(KEY_SEARCH_HISTORY, "").orEmpty()
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    /** 记录一次搜索关键词；同一词去重后放到最前。 */
+    fun addQuery(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        val next = (listOf(text) + recentQueries().filterNot { it == text }).take(20)
+        sp.edit().putString(KEY_SEARCH_HISTORY, next.joinToString("\n")).apply()
+    }
+
+    fun clearQueries() {
+        sp.edit().remove(KEY_SEARCH_HISTORY).apply()
+    }
+
     companion object {
         private const val KEY_PDF_READER = "pdf_reader"
+        private const val KEY_SEARCH_HISTORY = "search_history"
     }
 }

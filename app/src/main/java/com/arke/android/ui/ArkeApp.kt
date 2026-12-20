@@ -31,7 +31,7 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                     entry = entry,
                     onClose = {
                         previewEntry = null
-                        viewModel.refresh()
+                        viewModel.refreshActiveTab()
                     },
                 )
             }
@@ -39,7 +39,7 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
             showTrash -> {
                 TrashScreen(onClose = {
                     showTrash = false
-                    viewModel.refresh()
+                    viewModel.refreshActiveTab()
                 })
             }
 

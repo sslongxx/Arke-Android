@@ -7,6 +7,7 @@ import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arke.android.core.AllFilesAccess
+import com.arke.android.core.AppSettings
 import com.arke.android.core.ConflictDecision
 import com.arke.android.core.Entry
 import com.arke.android.core.FileInspect
@@ -14,8 +15,10 @@ import com.arke.android.core.FolderPrefsStore
 import com.arke.android.core.LocalNode
 import com.arke.android.core.NodeIo
 import com.arke.android.core.PasteCreated
-import com.arke.android.core.RenamePlan
 import com.arke.android.core.Place
+import com.arke.android.core.PlaceRef
+import com.arke.android.core.PlacesStore
+import com.arke.android.core.RenamePlan
 import com.arke.android.core.SortColumn
 import com.arke.android.core.SortOrder
 import com.arke.android.core.StorageNode
@@ -64,14 +67,15 @@ private sealed interface UndoOp {
     data class Zip(val node: StorageNode) : UndoOp
 }
 
-/** 递归搜索的一条结果：`entry` 可以直接打开/预览，`relativePath` 相对搜索起点。 */
+/** 递归搜索的一条结果：`entry` 可以直接打开/预览，`relativePath` 是展示给用户的位置文字。 */
 data class SearchResultItem(
     val entry: Entry,
     val relativePath: String,
     val snippet: String? = null,
 )
 
-data class BrowserUiState(
+/** 一个浏览栏的状态：每个标签页有 1 或 2 个栏，各栏独立路径、视图、选中与搜索。 */
+data class PaneUiState(
     val placeName: String = "存储位置",
     val placePath: String = "",
     val isVolumesPlace: Boolean = true,
@@ -81,20 +85,10 @@ data class BrowserUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val canGoUp: Boolean = false,
-    val permissionGranted: Boolean = false,
-    val showHidden: Boolean = false,
     val sortOrder: SortOrder = SortOrder(),
     /** 当前文件夹的浏览方式：列表 / 网格 / 照片；每个文件夹单独记住。 */
     val viewMode: ViewMode = ViewMode.LIST,
-    val nativeVersion: String = "",
     val selectedKeys: Set<String> = emptySet(),
-    val clipboard: Clipboard? = null,
-    val busy: BusyState? = null,
-    val message: String? = null,
-    /** 当前提示是否附带「撤销」操作。 */
-    val canUndo: Boolean = false,
-    /** 粘贴时等待用户决定的同名冲突；非空时应显示冲突询问框。 */
-    val conflict: ConflictPrompt? = null,
     // ── 搜索 / 筛选 ──
     val searchOpen: Boolean = false,
     val query: String = "",
@@ -102,13 +96,6 @@ data class BrowserUiState(
     val recursive: Boolean = false,
     /** 全盘索引搜索：跨内部存储 / SD 卡即输即搜，此时 [recursive] 不生效。 */
     val searchGlobal: Boolean = false,
-    // ── 全盘索引状态 ──
-    val indexReady: Boolean = false,
-    val indexCount: Int = 0,
-    val indexScanning: Boolean = false,
-    val indexScanned: Long = 0,
-    val indexLive: Boolean = false,
-    val indexRootsLabel: String = "",
     /** 当前目录筛选里「只按字母顺序/拼音近似匹配」的条数。 */
     val similarCount: Int = 0,
     val searchHits: List<SearchResultItem> = emptyList(),
@@ -121,23 +108,76 @@ data class BrowserUiState(
     val searchFromSaf: Boolean = false,
 )
 
+/** 标签页信息；[paneIds] 至少一个，双栏模式下可见两个。 */
+data class TabInfo(
+    val id: Int,
+    val paneIds: List<Int>,
+    val title: String,
+)
+
+data class BrowserUiState(
+    val permissionGranted: Boolean = false,
+    val showHidden: Boolean = false,
+    val nativeVersion: String = "",
+    val clipboard: Clipboard? = null,
+    val busy: BusyState? = null,
+    val message: String? = null,
+    /** 当前提示是否附带「撤销」操作。 */
+    val canUndo: Boolean = false,
+    /** 粘贴时等待用户决定的同名冲突；非空时应显示冲突询问框。 */
+    val conflict: ConflictPrompt? = null,
+    // ── 全盘索引状态 ──
+    val indexReady: Boolean = false,
+    val indexCount: Int = 0,
+    val indexScanning: Boolean = false,
+    val indexScanned: Long = 0,
+    val indexLive: Boolean = false,
+    val indexRootsLabel: String = "",
+    // ── 标签页 / 双栏 ──
+    val tabs: List<TabInfo> = emptyList(),
+    val activeTabId: Int = 0,
+    val activePaneId: Int = 0,
+    val dualMode: Boolean = false,
+    // ── 书签 / 最近 / 搜索历史 ──
+    val bookmarks: List<PlaceRef> = emptyList(),
+    val recents: List<PlaceRef> = emptyList(),
+    val searchHistory: List<String> = emptyList(),
+)
+
+/** 一个栏的运行时：位置栈、状态流与各类后台任务。 */
+private class PaneRuntime(val id: Int) {
+    val backStack = ArrayDeque<Place>()
+    val state = MutableStateFlow(PaneUiState())
+    val flow: StateFlow<PaneUiState> = state.asStateFlow()
+    var listJob: Job? = null
+    var filterJob: Job? = null
+    var searchJob: Job? = null
+    var globalJob: Job? = null
+    var nativeSearchActive = false
+    var nativeSearchRoot: String? = null
+    var nativeSearchHidden: Boolean? = null
+}
+
+private data class TabData(val id: Int, val paneIds: MutableList<Int>)
+
 /**
- * 浏览器状态机：位置栈 + 列目录 + 多选 + 文件操作 + 排序/筛选/递归搜索。
- * 排序与匹配规则来自 arke-core（通过 [ArkeNative]），目录模型仍是统一的 [StorageNode]。
+ * 浏览器状态机：多标签页 + 双栏 + 每栏独立的位置栈/列目录/多选/搜索，外加文件操作、
+ * 书签与最近位置。排序与匹配规则来自 arke-core（通过 [ArkeNative]），目录模型仍是统一的 [StorageNode]。
  */
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = StorageRepository(application.applicationContext)
     private val folderPrefs = FolderPrefsStore(application.applicationContext)
-    private val backStack = ArrayDeque<Place>()
+    private val placesStore = PlacesStore(application.applicationContext)
+    private val settings = AppSettings(application.applicationContext)
+
+    private val panes = LinkedHashMap<Int, PaneRuntime>()
+    private val tabs = mutableListOf<TabData>()
+    private val activePanePerTab = mutableMapOf<Int, Int>()
+    private var nextPaneId = 1
+    private var nextTabId = 1
+
     private var busyJob: Job? = null
-    private var filterJob: Job? = null
-    private var searchJob: Job? = null
-    private var globalJob: Job? = null
-    /** 原生递归搜索是否已启动（用于决定 setQuery 还是 start）。 */
-    private var nativeSearchActive = false
-    private var nativeSearchRoot: String? = null
-    private var nativeSearchHidden: Boolean? = null
     /** 最近一次可撤销的操作（提示条上点「撤销」时执行）。 */
     @Volatile
     private var lastUndo: UndoOp? = null
@@ -147,11 +187,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     /** 用户在冲突框勾了「后续同样处理」时记住的选择。 */
     @Volatile
     private var conflictAll: ConflictDecision? = null
+    /** 原生递归搜索是全进程共享的，记住当前哪个栏在用。 */
+    @Volatile
+    private var nativeSearchPane: Int? = null
 
     private val _state = MutableStateFlow(
         BrowserUiState(
             permissionGranted = AllFilesAccess.isGranted(application),
             nativeVersion = ArkeNative.version(),
+            bookmarks = placesStore.bookmarks,
+            recents = placesStore.recents,
+            searchHistory = settings.recentQueries(),
         ),
     )
     val state: StateFlow<BrowserUiState> = _state.asStateFlow()
@@ -159,8 +205,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     init {
         Thumbnails.init(application.applicationContext)
         seedSamples(repo.appHome())
-        backStack.addLast(Place.Volumes)
-        refresh()
+        val first = createPane()
+        val tab = TabData(nextTabId++, mutableListOf(first.id))
+        tabs += tab
+        activePanePerTab[tab.id] = first.id
+        _state.update {
+            it.copy(
+                tabs = tabs.map { t -> TabInfo(t.id, t.paneIds.toList(), panes[t.paneIds.first()]?.state?.value?.placeName ?: "存储位置") },
+                activeTabId = tab.id,
+                activePaneId = first.id,
+            )
+        }
+        refresh(first.id)
         ensureIndex()
         startIndexPolling()
     }
@@ -175,12 +231,147 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun currentFolder(): Place.Folder? = backStack.lastOrNull() as? Place.Folder
+    // ───────────── 栏 / 标签页 / 双栏 ─────────────
 
-    fun selectedEntries(): List<Entry> {
-        val keys = _state.value.selectedKeys
-        return _state.value.visibleEntries.filter { !it.requiresAllFilesAccess && it.node.key in keys }
+    fun activePaneId(): Int = _state.value.activePaneId
+
+    fun paneFlow(paneId: Int): StateFlow<PaneUiState> =
+        (panes[paneId] ?: panes.values.first()).flow
+
+    private fun pane(paneId: Int): PaneRuntime =
+        panes[paneId] ?: panes.values.first()
+
+    private fun createPane(): PaneRuntime {
+        val rt = PaneRuntime(nextPaneId++)
+        rt.backStack.addLast(Place.Volumes)
+        panes[rt.id] = rt
+        return rt
     }
+
+    private fun paneMeta(rt: PaneRuntime): String = rt.state.value.placeName
+
+    /** 把当前标签页列表同步到全局界面状态（有变化才写，避免无谓重组）。 */
+    private fun publishTabs() {
+        val list = tabs.map { TabInfo(it.id, it.paneIds.toList(), panes[it.paneIds.first()]?.state?.value?.placeName ?: "存储位置") }
+        _state.update { if (it.tabs == list) it else it.copy(tabs = list) }
+    }
+
+    fun selectTab(tabId: Int) {
+        if (_state.value.activeTabId == tabId) return
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val remembered = activePanePerTab[tabId]
+        val paneId = remembered?.takeIf { id -> id in tab.paneIds } ?: tab.paneIds.first()
+        _state.update { it.copy(activeTabId = tabId, activePaneId = paneId) }
+        activePanePerTab[tabId] = paneId
+        if (_state.value.dualMode) ensureDualForActiveTab()
+        publishTabs()
+    }
+
+    /** 新建标签页：在「存储位置」打开一个空标签；双栏模式下自动补出第二栏。 */
+    fun addTab() {
+        val rt = createPane()
+        val tab = TabData(nextTabId++, mutableListOf(rt.id))
+        tabs += tab
+        activePanePerTab[tab.id] = rt.id
+        _state.update {
+            it.copy(
+                tabs = tabs.map { t -> TabInfo(t.id, t.paneIds.toList(), panes[t.paneIds.first()]?.state?.value?.placeName ?: "存储位置") },
+                activeTabId = tab.id,
+                activePaneId = rt.id,
+            )
+        }
+        refresh(rt.id)
+        if (_state.value.dualMode) ensureDualForActiveTab()
+        publishTabs()
+    }
+
+    fun closeTab(tabId: Int) {
+        val index = tabs.indexOfFirst { it.id == tabId }
+        if (index < 0) return
+        val closing = tabs[index]
+        if (tabs.size == 1) {
+            // 只剩一个标签时不关闭，而是回到「存储位置」
+            val rt = panes[closing.paneIds.first()] ?: return
+            clearSearchState(rt.id)
+            rt.backStack.clear()
+            rt.backStack.addLast(Place.Volumes)
+            _state.update { it.copy(activeTabId = closing.id, activePaneId = rt.id) }
+            activePanePerTab[closing.id] = rt.id
+            refresh(rt.id)
+            publishTabs()
+            return
+        }
+        closing.paneIds.forEach { id ->
+            panes.remove(id)?.let { stopPaneJobs(it) }
+        }
+        activePanePerTab.remove(tabId)
+        tabs.removeAt(index)
+        if (_state.value.activeTabId == tabId) {
+            val next = tabs[minOf(index, tabs.size - 1)]
+            if (_state.value.dualMode) ensureDualForActiveTab(next.id)
+            val paneId = activePanePerTab[next.id]?.takeIf { it in next.paneIds } ?: next.paneIds.first()
+            _state.update { it.copy(activeTabId = next.id, activePaneId = paneId) }
+            activePanePerTab[next.id] = paneId
+        }
+        publishTabs()
+    }
+
+    fun selectPane(paneId: Int) {
+        if (!panes.containsKey(paneId)) return
+        val tab = tabs.firstOrNull { paneId in it.paneIds } ?: return
+        if (_state.value.activePaneId == paneId && _state.value.activeTabId == tab.id) return
+        _state.update { it.copy(activePaneId = paneId, activeTabId = tab.id) }
+        activePanePerTab[tab.id] = paneId
+    }
+
+    fun setDualMode(enabled: Boolean) {
+        if (_state.value.dualMode == enabled) return
+        if (enabled) ensureDualForActiveTab(_state.value.activeTabId)
+        if (!enabled) {
+            val tab = tabs.firstOrNull { it.id == _state.value.activeTabId }
+            val first = tab?.paneIds?.firstOrNull()
+            if (first != null) {
+                _state.update { it.copy(dualMode = false, activePaneId = first) }
+                activePanePerTab[tab.id] = first
+            } else {
+                _state.update { it.copy(dualMode = false) }
+            }
+        } else {
+            _state.update { it.copy(dualMode = true) }
+        }
+        publishTabs()
+    }
+
+    private fun ensureDualForActiveTab(tabId: Int = _state.value.activeTabId) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (tab.paneIds.size >= 2) return
+        val rt = createPane()
+        tab.paneIds.add(rt.id)
+        refresh(rt.id)
+        publishTabs()
+    }
+
+    /** 同一标签页里的另一栏（双栏模式下的复制/移动目标）。 */
+    fun otherPaneOf(paneId: Int): Int? {
+        val tab = tabs.firstOrNull { paneId in it.paneIds } ?: return null
+        return tab.paneIds.firstOrNull { it != paneId }
+    }
+
+    private fun otherPaneOrNull(): Int? {
+        val active = activePaneId()
+        val tab = tabs.firstOrNull { active in it.paneIds } ?: return null
+        return tab.paneIds.firstOrNull { it != active }
+    }
+
+    private fun currentFolder(paneId: Int = activePaneId()): Place.Folder? =
+        panes[paneId]?.backStack?.lastOrNull() as? Place.Folder
+
+    fun selectedEntriesFor(paneId: Int): List<Entry> {
+        val s = pane(paneId).state.value
+        return s.visibleEntries.filter { !it.requiresAllFilesAccess && it.node.key in s.selectedKeys }
+    }
+
+    fun selectedEntries(): List<Entry> = selectedEntriesFor(activePaneId())
 
     /** 从系统设置页或权限弹窗回来时重新检查授权状态；授权变化时重建索引根目录。 */
     fun refreshPermission() {
@@ -189,6 +380,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(permissionGranted = granted) }
         if (changed) ensureIndex()
     }
+
+    // ───────────── 位置导航 ─────────────
 
     fun openTree(uri: Uri) {
         val resolver = getApplication<Application>().contentResolver
@@ -202,97 +395,160 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
         val place = repo.openTree(uri) ?: return
-        clearSearchState()
-        backStack.addLast(place)
-        refresh()
+        val paneId = activePaneId()
+        clearSearchState(paneId)
+        pane(paneId).backStack.addLast(place)
+        refresh(paneId)
     }
 
-    fun enter(entry: Entry) {
-        val current = backStack.lastOrNull() ?: return
+    fun enter(paneId: Int, entry: Entry) {
+        val rt = pane(paneId)
+        val current = rt.backStack.lastOrNull() ?: return
         if (entry.requiresAllFilesAccess && !AllFilesAccess.isGranted(getApplication())) return
         val next = repo.enter(current, entry) ?: return
-        clearSearchState()
-        backStack.addLast(next)
-        refresh()
+        clearSearchState(paneId)
+        rt.backStack.addLast(next)
+        refresh(paneId)
     }
 
-    fun goUp() {
-        if (backStack.size <= 1) return
-        clearSearchState()
-        backStack.removeLast()
-        refresh()
+    fun goUp(paneId: Int = activePaneId()) {
+        val rt = pane(paneId)
+        if (rt.backStack.size <= 1) return
+        clearSearchState(paneId)
+        rt.backStack.removeLast()
+        refresh(paneId)
     }
 
     /** 回到「存储位置」页。 */
-    fun goHome() {
-        if (backStack.size == 1 && backStack.lastOrNull() is Place.Volumes) return
-        clearSearchState()
-        backStack.clear()
-        backStack.addLast(Place.Volumes)
-        refresh()
+    fun goHome(paneId: Int = activePaneId()) {
+        val rt = pane(paneId)
+        if (rt.backStack.size == 1 && rt.backStack.lastOrNull() is Place.Volumes) return
+        clearSearchState(paneId)
+        rt.backStack.clear()
+        rt.backStack.addLast(Place.Volumes)
+        refresh(paneId)
+    }
+
+    /** 跳到指定文件夹：从卷根一路建好上级链，返回键可以自然逐级向上。 */
+    fun jumpTo(paneId: Int, place: Place.Folder) {
+        val rt = pane(paneId)
+        clearSearchState(paneId)
+        rt.backStack.clear()
+        repo.chainTo(place).forEach { rt.backStack.addLast(it) }
+        refresh(paneId)
+    }
+
+    /** 输入路径跳转：支持绝对路径、卷名路径（内部存储/…）、相对当前目录的路径。 */
+    suspend fun jumpToPath(paneId: Int, input: String): String? {
+        val text = input.trim()
+        if (text.isEmpty()) return "请输入要跳转的路径"
+        val place = withContext(Dispatchers.IO) { repo.resolvePathInput(text, currentFolder(paneId)) }
+            ?: return "找不到这个文件夹：$text"
+        jumpTo(paneId, place)
+        return null
     }
 
     fun toggleHidden() {
         _state.update { it.copy(showHidden = !it.showHidden) }
-        refresh()
+        panes.keys.toList().forEach { refresh(it) }
     }
 
-    // ───────────── 排序（arke-core SortSpec） ─────────────
+    // ───────────── 书签 / 最近 ─────────────
 
-    /** 点列名：同一列翻转方向，换列用该列默认方向，然后重新列目录。 */
-    fun setSortColumn(column: SortColumn) {
-        _state.update { it.copy(sortOrder = it.sortOrder.toggled(column)) }
-        saveCurrentPrefs()
-        refresh()
+    fun addBookmarkCurrent(paneId: Int = activePaneId()) {
+        val place = currentFolder(paneId)
+        if (place == null) {
+            _state.update { it.copy(message = "请先进入一个文件夹再添加书签", canUndo = false) }
+            return
+        }
+        addBookmark(repo.refOf(place))
     }
 
-    /** 文件夹与文件一起排 / 文件夹单独成块。 */
-    fun toggleMixedSort() {
-        _state.update { it.copy(sortOrder = it.sortOrder.copy(mixed = !it.sortOrder.mixed)) }
-        saveCurrentPrefs()
-        refresh()
-    }
-
-    // ───────────── 视图（列表 / 网格 / 照片，每文件夹记忆） ─────────────
-
-    fun setViewMode(mode: ViewMode) {
-        if (_state.value.viewMode == mode) return
-        _state.update { it.copy(viewMode = mode) }
-        saveCurrentPrefs()
-    }
-
-    /** 顶栏按钮：列表 ⇄ 网格；照片视图下点它回到列表。 */
-    fun toggleViewMode() {
-        val next = if (_state.value.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
-        setViewMode(next)
-    }
-
-    /** 把当前文件夹的视图与排序记下来；「存储位置」页记成默认设置。 */
-    private fun saveCurrentPrefs() {
-        val s = _state.value
-        val node = if (s.isVolumesPlace) null else currentFolder()?.node
-        folderPrefs.saveFor(node, s.viewMode, s.sortOrder)
-    }
-
-    /** 进入文件夹时恢复它记住的视图与排序（没有则沿上级继承）。 */
-    private fun applyPrefsFor(place: Place) {
-        val node = (place as? Place.Folder)?.node
-        val prefs = folderPrefs.resolve(node)
+    fun addBookmark(ref: PlaceRef) {
+        val added = placesStore.addBookmark(ref)
         _state.update {
             it.copy(
-                viewMode = if (place is Place.Volumes) ViewMode.LIST else (prefs.viewMode ?: ViewMode.LIST),
-                sortOrder = prefs.sortOrder ?: SortOrder(),
+                bookmarks = placesStore.bookmarks,
+                message = if (added) "已添加书签「${ref.label}」" else "「${ref.label}」已在书签中",
+                canUndo = false,
             )
         }
     }
 
+    fun removeBookmark(key: String) {
+        placesStore.removeBookmark(key)
+        _state.update { it.copy(bookmarks = placesStore.bookmarks) }
+    }
+
+    fun openRef(paneId: Int, ref: PlaceRef) {
+        viewModelScope.launch {
+            val place = withContext(Dispatchers.IO) { repo.resolveRef(ref) }
+            if (place == null) {
+                _state.update {
+                    it.copy(message = "找不到「${ref.label}」：位置已不存在或授权已失效", canUndo = false)
+                }
+            } else {
+                jumpTo(paneId, place)
+            }
+        }
+    }
+
+    fun clearRecents() {
+        placesStore.clearRecents()
+        _state.update { it.copy(recents = emptyList()) }
+    }
+
+    fun describeRef(ref: PlaceRef): String =
+        if (ref.treeUri != null) "SAF 授权文件夹" else repo.displayLocation(ref.path)
+
+    // ───────────── 排序（arke-core SortSpec） ─────────────
+
+    /** 点列名：同一列翻转方向，换列用该列默认方向，然后重新列目录。 */
+    fun setSortColumn(paneId: Int, column: SortColumn) {
+        val rt = pane(paneId)
+        rt.state.update { it.copy(sortOrder = it.sortOrder.toggled(column)) }
+        saveCurrentPrefs(paneId)
+        refresh(paneId)
+    }
+
+    /** 文件夹与文件一起排 / 文件夹单独成块。 */
+    fun toggleMixedSort(paneId: Int = activePaneId()) {
+        val rt = pane(paneId)
+        rt.state.update { it.copy(sortOrder = it.sortOrder.copy(mixed = !it.sortOrder.mixed)) }
+        saveCurrentPrefs(paneId)
+        refresh(paneId)
+    }
+
+    // ───────────── 视图（列表 / 网格 / 照片，每文件夹记忆） ─────────────
+
+    fun setViewMode(paneId: Int, mode: ViewMode) {
+        val rt = pane(paneId)
+        if (rt.state.value.viewMode == mode) return
+        rt.state.update { it.copy(viewMode = mode) }
+        saveCurrentPrefs(paneId)
+    }
+
+    /** 顶栏按钮：列表 ⇄ 网格；照片视图下点它回到列表。 */
+    fun toggleViewMode(paneId: Int = activePaneId()) {
+        val next = if (pane(paneId).state.value.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
+        setViewMode(paneId, next)
+    }
+
+    /** 把当前文件夹的视图与排序记下来；「存储位置」页记成默认设置。 */
+    private fun saveCurrentPrefs(paneId: Int) {
+        val s = pane(paneId).state.value
+        val node = if (s.isVolumesPlace) null else currentFolder(paneId)?.node
+        folderPrefs.saveFor(node, s.viewMode, s.sortOrder)
+    }
+
     // ───────────── 搜索与筛选 ─────────────
 
-    fun openSearch() {
-        if (_state.value.searchOpen) return
+    fun openSearch(paneId: Int = activePaneId()) {
+        val rt = pane(paneId)
+        if (rt.state.value.searchOpen) return
         // 在「存储位置」页打开搜索时默认全盘搜；在文件夹里默认只筛选当前目录。
-        val global = _state.value.isVolumesPlace
-        _state.update {
+        val global = rt.state.value.isVolumesPlace
+        rt.state.update {
             it.copy(
                 searchOpen = true,
                 searchGlobal = global,
@@ -313,17 +569,43 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (global) pollIndexStatus()
     }
 
-    fun closeSearch() {
-        clearSearchState()
+    fun closeSearch(paneId: Int = activePaneId()) {
+        recordQuery(pane(paneId).state.value.query)
+        clearSearchState(paneId)
     }
 
-    fun setQuery(text: String) {
-        val changed = text != _state.value.query
-        _state.update { it.copy(query = text, selectedKeys = if (changed) emptySet() else it.selectedKeys) }
-        val s = _state.value
+    /** 键盘上点搜索/回车时记入搜索历史。 */
+    fun submitSearch(paneId: Int = activePaneId()) {
+        recordQuery(pane(paneId).state.value.query)
+    }
+
+    private fun recordQuery(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                settings.addQuery(text)
+                settings.recentQueries()
+            }
+            _state.update { if (it.searchHistory == list) it else it.copy(searchHistory = list) }
+        }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { settings.clearQueries() }
+            _state.update { it.copy(searchHistory = emptyList()) }
+        }
+    }
+
+    fun setQuery(paneId: Int, text: String) {
+        val rt = pane(paneId)
+        val changed = text != rt.state.value.query
+        rt.state.update { it.copy(query = text, selectedKeys = if (changed) emptySet() else it.selectedKeys) }
+        val s = rt.state.value
         if (s.query.isBlank()) {
-            stopSearchJobs()
-            _state.update {
+            stopSearchJobs(rt)
+            rt.state.update {
                 it.copy(
                     visibleEntries = it.entries,
                     similarCount = 0,
@@ -339,21 +621,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         if (s.searchGlobal) {
-            runGlobalSearch(s.query)
+            runGlobalSearch(paneId, s.query)
             return
         }
         if (s.recursive) {
-            startRecursiveSearch(s.query)
+            startRecursiveSearch(paneId, s.query)
         } else {
-            stopSearchJobs()
-            applyFilter(s.query)
+            stopSearchJobs(rt)
+            applyFilter(paneId, s.query)
         }
     }
 
-    fun setRecursive(recursive: Boolean) {
-        val wasGlobal = _state.value.searchGlobal
-        if (_state.value.recursive == recursive && !wasGlobal) return
-        _state.update {
+    fun setRecursive(paneId: Int, recursive: Boolean) {
+        val rt = pane(paneId)
+        val wasGlobal = rt.state.value.searchGlobal
+        if (rt.state.value.recursive == recursive && !wasGlobal) return
+        rt.state.update {
             it.copy(
                 recursive = recursive,
                 searchGlobal = if (recursive) false else it.searchGlobal,
@@ -366,23 +649,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 searchFromSaf = false,
             )
         }
-        val s = _state.value
+        val s = rt.state.value
         if (s.query.isBlank()) {
-            stopSearchJobs()
-            _state.update { it.copy(visibleEntries = it.entries, similarCount = 0) }
+            stopSearchJobs(rt)
+            rt.state.update { it.copy(visibleEntries = it.entries, similarCount = 0) }
         } else if (s.recursive) {
-            startRecursiveSearch(s.query)
+            startRecursiveSearch(paneId, s.query)
         } else {
-            stopSearchJobs()
-            applyFilter(s.query)
+            stopSearchJobs(rt)
+            applyFilter(paneId, s.query)
         }
     }
 
     /** 切换「全盘搜索」：打开后跨全部已索引卷即输即搜，关闭回到当前目录筛选。 */
-    fun setGlobal(global: Boolean) {
-        if (_state.value.searchGlobal == global) return
-        stopSearchJobs()
-        _state.update {
+    fun setGlobal(paneId: Int, global: Boolean) {
+        val rt = pane(paneId)
+        if (rt.state.value.searchGlobal == global) return
+        stopSearchJobs(rt)
+        rt.state.update {
             it.copy(
                 searchGlobal = global,
                 recursive = if (global) false else it.recursive,
@@ -396,32 +680,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 similarCount = 0,
             )
         }
-        val s = _state.value
+        val s = rt.state.value
         if (global) {
             pollIndexStatus()
             if (s.query.isBlank()) {
-                _state.update { it.copy(visibleEntries = it.entries) }
+                rt.state.update { it.copy(visibleEntries = it.entries) }
             } else {
-                runGlobalSearch(s.query)
+                runGlobalSearch(paneId, s.query)
             }
         } else if (s.query.isBlank()) {
-            _state.update { it.copy(visibleEntries = it.entries, similarCount = 0) }
+            rt.state.update { it.copy(visibleEntries = it.entries, similarCount = 0) }
         } else {
-            applyFilter(s.query)
+            applyFilter(paneId, s.query)
         }
     }
 
     /** 递归搜索结果里点到文件夹：退出搜索并进入该文件夹。 */
-    fun openSearchFolder(entry: Entry) {
+    fun openSearchFolder(paneId: Int, entry: Entry) {
         if (!entry.isDirectory) return
-        clearSearchState()
-        backStack.addLast(Place.Folder(entry.node))
-        refresh()
+        val rt = pane(paneId)
+        recordQuery(rt.state.value.query)
+        clearSearchState(paneId)
+        rt.backStack.addLast(Place.Folder(entry.node))
+        refresh(paneId)
     }
 
-    private fun clearSearchState() {
-        stopSearchJobs()
-        _state.update {
+    private fun clearSearchState(paneId: Int) {
+        val rt = pane(paneId)
+        stopSearchJobs(rt)
+        rt.state.update {
             it.copy(
                 searchOpen = false,
                 searchGlobal = false,
@@ -440,49 +727,62 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun stopSearchJobs() {
-        filterJob?.cancel()
-        filterJob = null
-        searchJob?.cancel()
-        searchJob = null
-        globalJob?.cancel()
-        globalJob = null
-        if (nativeSearchActive) {
-            nativeSearchActive = false
-            nativeSearchRoot = null
-            nativeSearchHidden = null
+    private fun stopPaneJobs(rt: PaneRuntime) {
+        rt.listJob?.cancel()
+        rt.listJob = null
+        stopSearchJobs(rt)
+    }
+
+    private fun stopSearchJobs(rt: PaneRuntime) {
+        rt.filterJob?.cancel()
+        rt.filterJob = null
+        rt.searchJob?.cancel()
+        rt.searchJob = null
+        rt.globalJob?.cancel()
+        rt.globalJob = null
+        stopNativeSearchIn(rt)
+    }
+
+    private fun stopNativeSearchIn(rt: PaneRuntime) {
+        if (rt.nativeSearchActive) {
+            rt.nativeSearchActive = false
+            rt.nativeSearchRoot = null
+            rt.nativeSearchHidden = null
+            if (nativeSearchPane == rt.id) nativeSearchPane = null
             viewModelScope.launch(Dispatchers.IO) { ArkeNative.searchStop() }
         }
     }
 
     /** 当前目录筛选：arke-core filter_by_query（异步，避免大目录阻塞输入）。 */
-    private fun applyFilter(query: String) {
-        filterJob?.cancel()
-        val entries = _state.value.entries
-        filterJob = viewModelScope.launch {
+    private fun applyFilter(paneId: Int, query: String) {
+        val rt = pane(paneId)
+        rt.filterJob?.cancel()
+        val entries = rt.state.value.entries
+        rt.filterJob = viewModelScope.launch {
             delay(50)
             val result = withContext(Dispatchers.Default) { filterEntries(entries, query) }
-            val now = _state.value
+            val now = rt.state.value
             if (now.query == query && !now.recursive && now.searchOpen) {
-                _state.update { it.copy(visibleEntries = result.entries, similarCount = result.similar) }
+                rt.state.update { it.copy(visibleEntries = result.entries, similarCount = result.similar) }
             }
         }
     }
 
-    private fun startRecursiveSearch(query: String) {
-        filterJob?.cancel()
-        searchJob?.cancel()
-        val place = currentFolder()
+    private fun startRecursiveSearch(paneId: Int, query: String) {
+        val rt = pane(paneId)
+        rt.filterJob?.cancel()
+        rt.searchJob?.cancel()
+        val place = currentFolder(paneId)
         if (place == null) {
-            _state.update { it.copy(searchRunning = false) }
+            rt.state.update { it.copy(searchRunning = false) }
             return
         }
         val node = place.node
         if (node !is LocalNode) {
-            startSafSearch(query, node)
+            startSafSearch(paneId, query, node)
             return
         }
-        _state.update {
+        rt.state.update {
             it.copy(
                 searchRunning = true,
                 searchFromSaf = false,
@@ -494,43 +794,57 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         val root = node.file.absolutePath
-        searchJob = viewModelScope.launch {
+        rt.searchJob = viewModelScope.launch {
             delay(80)
             val showHidden = _state.value.showHidden
             val generation = withContext(Dispatchers.IO) {
-                if (nativeSearchActive && nativeSearchRoot == root && nativeSearchHidden == showHidden) {
+                val other = nativeSearchPane
+                if (other != null && other != paneId) {
+                    panes[other]?.let { stopNativeSearchIn(it) }
+                }
+                if (rt.nativeSearchActive && rt.nativeSearchRoot == root && rt.nativeSearchHidden == showHidden) {
                     ArkeNative.searchSetQuery(query)
                 } else {
-                    nativeSearchActive = true
-                    nativeSearchRoot = root
-                    nativeSearchHidden = showHidden
+                    rt.nativeSearchActive = true
+                    rt.nativeSearchRoot = root
+                    rt.nativeSearchHidden = showHidden
+                    nativeSearchPane = paneId
                     ArkeNative.searchStart(root, showHidden, query)
                 }
             }
             if (generation < 0) {
                 // 原生库不可用：退回当前目录筛选，并提示用户
-                nativeSearchActive = false
-                _state.update { it.copy(recursive = false, searchRunning = false, message = "原生搜索不可用，已改为只筛选当前文件夹", canUndo = false) }
-                applyFilter(query)
+                rt.nativeSearchActive = false
+                rt.state.update {
+                    it.copy(recursive = false, searchRunning = false)
+                }
+                _state.update { it.copy(message = "原生搜索不可用，已改为只筛选当前文件夹", canUndo = false) }
+                applyFilter(paneId, query)
                 return@launch
             }
             while (isActive) {
                 val snap = withContext(Dispatchers.IO) { ArkeNative.searchPoll() } ?: break
                 if (snap.generation == generation) {
-                    val current = _state.value
+                    val current = rt.state.value
                     if (current.query == query && current.recursive && current.searchOpen) {
-                        val hits = snap.hits.map { hit ->
-                            val file = File(root, hit.rel)
-                            val entry = Entry(
-                                node = LocalNode(file),
-                                name = hit.name,
-                                isDirectory = hit.isDir,
-                                sizeBytes = if (hit.isDir) null else hit.size,
-                                modifiedAt = hit.modifiedAt.takeIf { it > 0 },
-                            )
-                            SearchResultItem(entry = entry, relativePath = hit.rel, snippet = hit.snippet)
+                        val hits = withContext(Dispatchers.IO) {
+                            snap.hits.map { hit ->
+                                val file = File(root, hit.rel)
+                                val entry = Entry(
+                                    node = LocalNode(file),
+                                    name = hit.name,
+                                    isDirectory = hit.isDir,
+                                    sizeBytes = if (hit.isDir) null else hit.size,
+                                    modifiedAt = hit.modifiedAt.takeIf { it > 0 },
+                                )
+                                SearchResultItem(
+                                    entry = entry,
+                                    relativePath = repo.displayLocation(file.parent ?: root),
+                                    snippet = hit.snippet,
+                                )
+                            }
                         }
-                        _state.update {
+                        rt.state.update {
                             it.copy(
                                 searchHits = hits,
                                 searchScanned = snap.scanned,
@@ -552,8 +866,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      * SAF 目录（没有真实路径）的递归搜索：Kotlin 逐层遍历，每个目录交给 arke-core 的
      * filter_by_query 匹配（语法、拼音与模糊规则和当前目录筛选一致，但不做 content: 内容搜索）。
      */
-    private fun startSafSearch(query: String, rootNode: StorageNode) {
-        _state.update {
+    private fun startSafSearch(paneId: Int, query: String, rootNode: StorageNode) {
+        val rt = pane(paneId)
+        rt.state.update {
             it.copy(
                 searchRunning = true,
                 searchFromSaf = true,
@@ -565,7 +880,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         val showHidden = _state.value.showHidden
-        searchJob = viewModelScope.launch {
+        val baseName = rt.state.value.placeName
+        rt.searchJob = viewModelScope.launch {
             delay(150)
             val hits = mutableListOf<SearchResultItem>()
             val queue = ArrayDeque<Pair<StorageNode, String>>()
@@ -590,7 +906,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val matched = withContext(Dispatchers.Default) { filterEntries(entries, query).entries }
                 for (entry in matched) {
                     val rel = if (prefix.isEmpty()) entry.name else "$prefix/${entry.name}"
-                    hits += SearchResultItem(entry = entry, relativePath = rel)
+                    hits += SearchResultItem(entry = entry, relativePath = "$baseName/$rel")
                 }
                 for (child in children) {
                     if (child.isDirectory) {
@@ -598,9 +914,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         queue.add(child to rel)
                     }
                 }
-                val now = _state.value
+                val now = rt.state.value
                 if (now.query != query || !now.recursive || !now.searchOpen) return@launch
-                _state.update {
+                rt.state.update {
                     it.copy(
                         searchHits = hits.toList(),
                         searchScanned = scanned,
@@ -613,9 +929,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     break
                 }
             }
-            val now = _state.value
+            val now = rt.state.value
             if (now.query == query && now.recursive && now.searchOpen) {
-                _state.update {
+                rt.state.update {
                     it.copy(
                         searchRunning = false,
                         searchHits = hits.toList(),
@@ -678,8 +994,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (!ArkeNative.isLoaded) return
         viewModelScope.launch {
             while (isActive) {
-                val s = _state.value
-                delay(if (s.searchOpen && s.searchGlobal) 500 else 4000)
+                val searching = panes.values.any { it.state.value.searchOpen && it.state.value.searchGlobal }
+                delay(if (searching) 500 else 4000)
                 applyIndexStatus()
             }
         }
@@ -702,18 +1018,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      * 全盘搜索：走持久索引，只按名称与 ext:/size:/dm:/type: 等条件匹配，不读文件内容。
      * 查询在 Dispatchers.Default 上执行，输入变化时取消上一次。
      */
-    private fun runGlobalSearch(query: String) {
-        filterJob?.cancel()
-        searchJob?.cancel()
-        globalJob?.cancel()
-        if (nativeSearchActive) {
-            nativeSearchActive = false
-            nativeSearchRoot = null
-            nativeSearchHidden = null
-            viewModelScope.launch(Dispatchers.IO) { ArkeNative.searchStop() }
-        }
+    private fun runGlobalSearch(paneId: Int, query: String) {
+        val rt = pane(paneId)
+        rt.filterJob?.cancel()
+        rt.searchJob?.cancel()
+        rt.globalJob?.cancel()
+        stopNativeSearchIn(rt)
         if (queryHasContentTerm(query)) {
-            _state.update {
+            rt.state.update {
                 it.copy(
                     searchHits = emptyList(),
                     searchMatched = 0,
@@ -723,7 +1035,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             return
         }
-        _state.update {
+        rt.state.update {
             it.copy(
                 searchRunning = true,
                 searchHits = emptyList(),
@@ -733,34 +1045,36 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         val showHidden = _state.value.showHidden
-        globalJob = viewModelScope.launch {
+        rt.globalJob = viewModelScope.launch {
             delay(60)
             val result = withContext(Dispatchers.Default) {
                 ArkeNative.indexQuery(query, GLOBAL_LIMIT, showHidden)
             }
-            val now = _state.value
+            val now = rt.state.value
             if (now.query != query || !now.searchGlobal || !now.searchOpen) return@launch
             if (result == null) {
-                _state.update {
+                rt.state.update {
                     it.copy(searchRunning = false, searchHits = emptyList(), searchMatched = 0)
                 }
                 return@launch
             }
-            val hits = result.hits.map { hit ->
-                val file = File(hit.path)
-                val entry = Entry(
-                    node = LocalNode(file),
-                    name = hit.name.ifEmpty { file.name },
-                    isDirectory = hit.isDir,
-                    sizeBytes = if (hit.isDir) null else hit.size,
-                    modifiedAt = hit.modifiedAt.takeIf { it > 0 },
-                )
-                SearchResultItem(
-                    entry = entry,
-                    relativePath = repo.displayLocation(file.parent ?: hit.path),
-                )
+            val hits = withContext(Dispatchers.IO) {
+                result.hits.map { hit ->
+                    val file = File(hit.path)
+                    val entry = Entry(
+                        node = LocalNode(file),
+                        name = hit.name.ifEmpty { file.name },
+                        isDirectory = hit.isDir,
+                        sizeBytes = if (hit.isDir) null else hit.size,
+                        modifiedAt = hit.modifiedAt.takeIf { it > 0 },
+                    )
+                    SearchResultItem(
+                        entry = entry,
+                        relativePath = repo.displayLocation(file.parent ?: hit.path),
+                    )
+                }
             }
-            _state.update {
+            rt.state.update {
                 it.copy(
                     searchRunning = false,
                     searchHits = hits,
@@ -776,20 +1090,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // ───────────── 多选 ─────────────
 
-    fun toggleSelection(entry: Entry) {
+    fun toggleSelection(paneId: Int, entry: Entry) {
         if (entry.requiresAllFilesAccess) return
         val key = entry.node.key
-        _state.update { s ->
+        val rt = pane(paneId)
+        rt.state.update { s ->
             s.copy(selectedKeys = if (key in s.selectedKeys) s.selectedKeys - key else s.selectedKeys + key)
         }
     }
 
-    fun clearSelection() {
-        _state.update { it.copy(selectedKeys = emptySet()) }
+    fun clearSelection(paneId: Int = activePaneId()) {
+        pane(paneId).state.update { it.copy(selectedKeys = emptySet()) }
     }
 
-    fun selectAll() {
-        _state.update { s ->
+    fun selectAll(paneId: Int = activePaneId()) {
+        val rt = pane(paneId)
+        rt.state.update { s ->
             s.copy(
                 selectedKeys = s.visibleEntries
                     .filter { !it.requiresAllFilesAccess }
@@ -802,7 +1118,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     // ───────────── 文件操作 ─────────────
 
     fun createFolder(rawName: String) {
-        val folder = currentFolder() ?: return
+        val paneId = activePaneId()
+        val folder = currentFolder(paneId) ?: return
         NodeIo.validateFileName(rawName)?.let { msg ->
             _state.update { it.copy(message = msg, canUndo = false) }
             return
@@ -821,7 +1138,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         launchBusy("正在重命名") {
             val after = repo.rename(entry, rawName)
-            _state.update { it.copy(selectedKeys = emptySet()) }
+            pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
             if (after.name == entry.name) {
                 "名称没有变化"
             } else {
@@ -843,7 +1160,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         launchBusy("正在批量重命名") {
             val outcome = repo.batchRename(plan.previews)
-            _state.update { it.copy(selectedKeys = emptySet()) }
+            pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
             buildString {
                 append("已重命名 ${outcome.renamed} 项")
                 if (outcome.failed.isNotEmpty()) {
@@ -862,7 +1179,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 onProgress = { detail -> busyProgress(detail) },
                 onBytes = { done, total -> busyBytes(done, total) },
             )
-            _state.update { it.copy(selectedKeys = emptySet()) }
+            pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
             if (outcome.movedIds.isNotEmpty()) lastUndo = UndoOp.Trash(outcome.movedIds)
             when {
                 outcome.moved == 0 -> "删除失败：${outcome.failed.firstOrNull() ?: "未知原因"}"
@@ -877,16 +1194,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun moveSelected() = markClipboard(move = true)
 
-    /** 把选中的文件/文件夹压成 zip 放到当前文件夹。 */
+    /** 把选中的文件/文件夹压成 zip 放到当前（活动栏的）文件夹。 */
     fun compressSelected() {
         val entries = selectedEntries()
         if (entries.isEmpty()) return
-        val folder = currentFolder() ?: return
+        val paneId = activePaneId()
+        val folder = currentFolder(paneId) ?: return
         val base = if (entries.size == 1) {
             val name = entries.first().name
             name.substringBeforeLast('.', name).ifBlank { name }
         } else {
-            _state.value.placeName.takeIf { it.isNotBlank() && it != "0" } ?: "压缩包"
+            pane(paneId).state.value.placeName.takeIf { it.isNotBlank() && it != "0" } ?: "压缩包"
         }
         val zipName = if (base.endsWith(".zip", ignoreCase = true)) base else "$base.zip"
         launchBusy("正在压缩为 zip") {
@@ -894,7 +1212,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 busyBytes(done, total)
             }
             lastUndo = UndoOp.Zip(outcome.node)
-            _state.update { it.copy(selectedKeys = emptySet()) }
+            pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
             buildString {
                 append("已压缩为「${outcome.name}」：${outcome.files} 个文件")
                 if (outcome.dirs > 0) append("、${outcome.dirs} 个文件夹")
@@ -905,6 +1223,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** 双栏：把活动栏选中的项复制到另一栏当前文件夹。 */
+    fun copySelectedToOtherPane() = transferSelectedToOther(move = false)
+
+    /** 双栏：把活动栏选中的项移动到另一栏当前文件夹。 */
+    fun moveSelectedToOtherPane() = transferSelectedToOther(move = true)
+
+    private fun transferSelectedToOther(move: Boolean) {
+        val otherId = otherPaneOrNull()
+        val entries = selectedEntries()
+        if (entries.isEmpty()) return
+        if (otherId == null) {
+            _state.update { it.copy(message = "请先打开双栏模式", canUndo = false) }
+            return
+        }
+        val folder = currentFolder(otherId)
+        if (folder == null) {
+            _state.update { it.copy(message = "另一栏还没进入文件夹，先点开一个位置", canUndo = false) }
+            return
+        }
+        pasteInto(otherId, Clipboard(entries, move))
+    }
+
     private fun markClipboard(move: Boolean) {
         val entries = selectedEntries()
         if (entries.isEmpty()) return
@@ -912,7 +1252,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _state.update {
             it.copy(
                 clipboard = Clipboard(entries, move),
-                selectedKeys = emptySet(),
                 canUndo = false,
                 message = if (move) {
                     "已标记 ${entries.size} 项，进入目标文件夹后点「粘贴到此」"
@@ -921,6 +1260,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 },
             )
         }
+        pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
     }
 
     fun clearClipboard() {
@@ -929,10 +1269,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun paste() {
         val clip = _state.value.clipboard ?: return
-        val folder = currentFolder()
+        pasteInto(activePaneId(), clip)
+    }
+
+    /** 把剪贴板内容粘贴到指定栏的当前文件夹（另一栏也可以是目标）。 */
+    private fun pasteInto(paneId: Int, clip: Clipboard) {
+        val folder = currentFolder(paneId)
         if (folder == null) {
             lastUndo = null
-            _state.update { it.copy(message = "请先进入目标文件夹再粘贴", clipboard = null, canUndo = false) }
+            _state.update {
+                it.copy(
+                    message = "请先在这个栏进入目标文件夹再粘贴",
+                    clipboard = if (clip === _state.value.clipboard) null else it.clipboard,
+                    canUndo = false,
+                )
+            }
             return
         }
         launchBusy(if (clip.move) "正在移动" else "正在复制") {
@@ -950,7 +1301,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             conflictDeferred = null
             conflictAll = null
             if (outcome.created.isNotEmpty()) lastUndo = UndoOp.Paste(outcome.created, clip.move)
-            if (!outcome.cancelled) _state.update { it.copy(clipboard = null) }
+            if (!outcome.cancelled && clip === _state.value.clipboard) {
+                _state.update { it.copy(clipboard = null) }
+            }
             buildString {
                 val verb = if (clip.move) "移动" else "复制"
                 append(if (outcome.cancelled) "已取消，" else "")
@@ -990,7 +1343,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (deferred != null && !deferred.isCompleted) deferred.complete(decision)
     }
 
-    /** 撤销最近一次操作（删除/重命名/新建文件夹/粘贴移动）。 */
+    /** 撤销最近一次操作（删除/重命名/新建文件夹/粘贴/压缩）。 */
     fun undoLast() {
         val op = lastUndo ?: return
         lastUndo = null
@@ -1085,7 +1438,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** 跑一个带进度弹窗的操作：完成后刷新目录，并把结果通过 Snackbar 报出来。 */
+    /** 跑一个带进度弹窗的操作：完成后刷新当前标签页可见的栏，并把结果通过 Snackbar 报出来。 */
     private fun launchBusy(title: String, block: suspend () -> String) {
         busyJob = viewModelScope.launch {
             lastUndo = null
@@ -1096,13 +1449,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val done = block()
                 _state.update { it.copy(busy = null, message = done, canUndo = lastUndo != null) }
-                refresh()
+                refreshActiveTab()
             } catch (c: CancellationException) {
                 conflictDeferred?.complete(null)
                 conflictDeferred = null
                 lastUndo = null
                 _state.update { it.copy(busy = null, message = "操作已取消", canUndo = false, conflict = null) }
-                refresh()
+                refreshActiveTab()
             } catch (t: Throwable) {
                 conflictDeferred = null
                 lastUndo = null
@@ -1113,36 +1466,55 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     "操作失败：$reason"
                 }
                 _state.update { it.copy(busy = null, message = text, canUndo = false, conflict = null) }
-                refresh()
+                refreshActiveTab()
             }
         }
     }
 
-    fun refresh() {
-        val place = backStack.lastOrNull() ?: return
-        applyPrefsFor(place)
-        val snapshot = _state.value
-        _state.update {
+    /** 刷新当前标签页里可见的栏（文件操作后让双栏两边的列表同步）。 */
+    fun refreshActiveTab() {
+        val tab = tabs.firstOrNull { it.id == _state.value.activeTabId } ?: return
+        val ids = if (_state.value.dualMode) tab.paneIds else tab.paneIds.take(1)
+        ids.forEach { refresh(it) }
+    }
+
+    fun refresh(paneId: Int = activePaneId()) {
+        val rt = pane(paneId)
+        val place = rt.backStack.lastOrNull() ?: return
+        val prefs = folderPrefs.resolve((place as? Place.Folder)?.node)
+        val viewMode = if (place is Place.Volumes) ViewMode.LIST else (prefs.viewMode ?: ViewMode.LIST)
+        val sortOrder = prefs.sortOrder ?: SortOrder()
+        rt.state.update {
             it.copy(
                 placeName = place.displayName,
                 placePath = place.pathLabel,
                 isVolumesPlace = place is Place.Volumes,
                 loading = true,
                 error = null,
-                canGoUp = backStack.size > 1,
+                canGoUp = rt.backStack.size > 1,
                 selectedKeys = emptySet(),
+                viewMode = viewMode,
+                sortOrder = sortOrder,
             )
         }
-        viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    repo.list(place, snapshot.showHidden, snapshot.sortOrder)
-                }
-            }.onSuccess { entries ->
-                _state.update { it.copy(entries = entries, visibleEntries = entries, loading = false, error = null) }
-                afterEntriesChanged()
+        publishTabs()
+        rt.listJob?.cancel()
+        val showHidden = _state.value.showHidden
+        rt.listJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val r = runCatching { repo.list(place, showHidden, sortOrder) }
+                r.onSuccess { if (place is Place.Folder) placesStore.addRecent(repo.refOf(place)) }
+                r
+            }
+            if (rt.backStack.lastOrNull() != place) return@launch
+            val latestRecents = placesStore.recents
+            result.onSuccess { entries ->
+                rt.state.update { it.copy(entries = entries, visibleEntries = entries, loading = false, error = null) }
+                _state.update { if (it.recents == latestRecents) it else it.copy(recents = latestRecents) }
+                publishTabs()
+                afterEntriesChanged(paneId)
             }.onFailure { err ->
-                _state.update {
+                rt.state.update {
                     it.copy(
                         entries = emptyList(),
                         visibleEntries = emptyList(),
@@ -1150,23 +1522,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         error = err.message ?: "读取目录失败",
                     )
                 }
+                publishTabs()
             }
         }
     }
 
     /** 列目录/排序/隐藏开关变化后，把当前的筛选或递归搜索重新对上。 */
-    private fun afterEntriesChanged() {
-        val s = _state.value
+    private fun afterEntriesChanged(paneId: Int) {
+        val rt = pane(paneId)
+        val s = rt.state.value
         if (!s.searchOpen || s.query.isBlank()) {
-            _state.update { it.copy(visibleEntries = it.entries, similarCount = 0) }
+            rt.state.update { it.copy(visibleEntries = it.entries, similarCount = 0) }
             return
         }
         if (s.searchGlobal) {
-            runGlobalSearch(s.query)
+            runGlobalSearch(paneId, s.query)
         } else if (s.recursive) {
-            startRecursiveSearch(s.query)
+            startRecursiveSearch(paneId, s.query)
         } else {
-            applyFilter(s.query)
+            applyFilter(paneId, s.query)
         }
     }
 
