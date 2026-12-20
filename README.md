@@ -133,7 +133,8 @@ NDK 27.3.13750724（只有重编 Rust 才需要）、Rust 1.100.0（`rust-toolch
 # 1) Android APK（默认使用已提交的 .so）
 ./gradlew :app:assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
-# 构建好的调试包见 Releases 附件：https://github.com/sslongxx/Arke-Android/releases
+# 仓库里已附一份构建好的调试包：dist/arke-android-0.7.0-debug.apk
+# 也可以从 Releases 下载：https://github.com/sslongxx/Arke-Android/releases
 
 # 2) 只在改了 Rust 桥接层或升级了 Arke 版本时重编 .so
 export ANDROID_HOME=/path/to/android-sdk   # 或设置 ANDROID_NDK_HOME
