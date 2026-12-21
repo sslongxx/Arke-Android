@@ -174,13 +174,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.11.1（毛坯 · 编辑体验）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.12.0（毛坯 · 压缩包深化）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.12.0：压缩包深化——新增 RAR4 / RAR5（纯 Rust 解码，支持固实包与 RAR5 分卷）与 tar.xz / tar.bz2 / tar.zst；zip / 7z / RAR 分卷可浏览解压；加密 zip / 7z 弹密码框（输错重试，RAR 加密暂不支持）；解压支持应用内选择本机目录；zip 包内可新建文件夹、添加文件、重命名、删除（整包原子重写，失败不损坏原包）；SAF 压缩包≤64 MB 复制到缓存后可浏览预览。压缩创建仍仅 zip，7z / tar 创建、加密与分卷创建、条目更新回写与增量更新留待后续。\n" +
                 "0.11.1：编辑体验（精简版）——编辑页新增撤销 / 重做（连续输入与连续退格合并成一步）与纯文本查找 / 替换（区分大小写、上一个 / 下一个、替换当前与全部替换，只读文件也能查找）；返回键先关闭查找面板；正则、自动缩进、括号配对、自动换行与性能打磨按计划留到 0.13 之后。\n" +
                 "0.11.0：文本 / 代码编辑——文本、Markdown、配置与常见源码文件可在预览页点「编辑」进入编辑器；就地保存（本机原子替换、SAF 覆盖写入、只读提示）；自动识别 UTF-8 / UTF-8 BOM / UTF-16 LE·BE（含无 BOM）/ GB18030，并可在顶栏切换保存编码；左侧行号、等宽字体与随主题变化的语法高亮（复用 arke-formats::highlight）、光标行列、已修改标记与未保存返回确认；超过 4 MB 或二进制文件给出说明；文本 / 代码预览改为保留换行并按语言高亮。\n" +
                 "0.10.3：存储与生命周期——「所有文件访问」权限被收回时自动退出受保护卷并清理失效的剪贴板与预览；标签页、路径、选中项、双栏与隐藏文件开关在应用被系统回收后自动恢复；全盘索引交给 WorkManager 后台维护；照片网格在横屏 / 折叠屏 / 平板上自适应列数。\n" +
@@ -196,7 +197,7 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
                     "压缩包：逐层浏览目录、点内部文件先取到缓存直接预览、一键解压到同名文件夹；多选后「压缩」可打成 zip。\n" +
                     "其他预览：RAW 内嵌 JPEG 与拍摄信息；SVG 预览；Markdown/文本、Office、EPUB、图片(含缩略图/EXIF)、PDF、音视频。\n" +
                     "PDF 阅读：设置里可选「轻阅版」或「Arke 原生」；轻阅版移植自 sslongxx/qingyue（MIT）。\n" +
-                    "正则查找与自动缩进 / 括号配对 / 自动换行、十六进制编辑、加密压缩包输入密码、网络位置、索引覆盖 SAF 目录还没开始。",
+                    "正则查找与自动缩进 / 括号配对 / 自动换行、十六进制编辑、加密压缩包创建与常用密码库、7z / tar 创建与分卷创建、zip 条目更新回写、RAR 加密、压缩包内搜索与缩略图、网络位置、索引覆盖 SAF 目录还没开始。",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.ink,
             )

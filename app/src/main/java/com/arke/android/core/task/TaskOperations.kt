@@ -8,6 +8,7 @@ import com.arke.android.core.intent.ReceiveTarget
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
 import com.arke.android.core.storage.NodeIo
+import com.arke.android.core.storage.StorageNode
 import com.arke.android.nativebridge.ArkeNative
 import java.io.File
 import java.io.IOException
@@ -28,15 +29,24 @@ object TaskOperations {
      * 解压一个本机压缩包到它旁边的同名文件夹。原生解压只有一个后台实例，
      * 串行队列保证同一时间只跑一个解压任务；取消时通知原生线程并等它收尾。
      */
-    fun extract(entry: Entry): TaskSpec = TaskSpec(
+    fun extract(
+        entry: Entry,
+        destParent: StorageNode? = null,
+        password: String? = null,
+    ): TaskSpec = TaskSpec(
         kind = TaskKind.EXTRACT,
         title = "解压「${entry.name}」",
-    ) { ctx -> runExtract(entry, ctx) }
+    ) { ctx -> runExtract(entry, destParent, password, ctx) }
 
-    private suspend fun runExtract(entry: Entry, ctx: TaskScope): TaskResult {
+    private suspend fun runExtract(
+        entry: Entry,
+        destParent: StorageNode?,
+        password: String?,
+        ctx: TaskScope,
+    ): TaskResult {
         val localFile = (entry.node as? LocalNode)?.file
             ?: throw IOException("只能解压本机文件")
-        val parent = entry.node.parent() ?: throw IOException("找不到压缩包所在文件夹")
+        val parent = destParent ?: entry.node.parent() ?: throw IOException("找不到压缩包所在文件夹")
         val folderName = NodeIo.uniqueName(parent, FileNames.archiveFolderName(entry.name))
         val destNode = parent.createDirectory(folderName)
         val destFile = (destNode as? LocalNode)?.file
@@ -44,7 +54,7 @@ object TaskOperations {
             runCatching { destNode.delete() }
             throw IOException("只能解压到本机文件夹")
         }
-        val start = ArkeNative.archiveExtractStart(localFile.absolutePath, destFile.absolutePath)
+        val start = ArkeNative.archiveExtractStart(localFile.absolutePath, destFile.absolutePath, password)
         if (!start.ok) {
             runCatching { destNode.delete() }
             throw IOException(start.error ?: "无法开始解压")

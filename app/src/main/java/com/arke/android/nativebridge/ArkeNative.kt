@@ -239,28 +239,31 @@ object ArkeNative {
 
     // ───────────────────────── 压缩包与 RAW ─────────────────────────
 
-    /** 按真实路径列压缩包目录（不会把整个压缩包读进内存）。 */
-    fun archiveEntriesPath(path: String, max: Int = 20000): NativeArchiveListing =
+    /** 按真实路径列压缩包目录（不会把整个压缩包读进内存）；`password` 用于头部加密的 7z。 */
+    fun archiveEntriesPath(
+        path: String,
+        max: Int = 20000,
+        password: String? = null,
+    ): NativeArchiveListing =
         if (loaded) {
-            runCatching { parseArchiveListing(nativeArchiveEntriesPath(path, max)) }
-                .getOrElse { NativeArchiveListing(error = "读取压缩包失败：${it.message ?: it.javaClass.simpleName}") }
+            runCatching { parseArchiveListing(nativeArchiveEntriesPath(path, max, password)) }
+                .getOrElse {
+                    NativeArchiveListing(
+                        error = "读取压缩包失败：${it.message ?: it.javaClass.simpleName}",
+                        errorCode = "other",
+                    )
+                }
         } else {
-            NativeArchiveListing(error = "当前设备 ABI 未包含原生库")
-        }
-
-    /** 用内存字节列压缩包目录（SAF 来源且文件不大时）。 */
-    fun archiveEntriesBytes(name: String, bytes: ByteArray, max: Int = 20000): NativeArchiveListing =
-        if (loaded) {
-            runCatching { parseArchiveListing(nativeArchiveEntriesBytes(name, bytes, max)) }
-                .getOrElse { NativeArchiveListing(error = "读取压缩包失败：${it.message ?: it.javaClass.simpleName}") }
-        } else {
-            NativeArchiveListing(error = "当前设备 ABI 未包含原生库")
+            NativeArchiveListing(error = "当前设备 ABI 未包含原生库", errorCode = "other")
         }
 
     private fun parseArchiveListing(json: String): NativeArchiveListing {
         val root = JSONObject(json)
         if (!root.optBoolean("ok")) {
-            return NativeArchiveListing(error = root.optString("error", "读取压缩包失败"))
+            return NativeArchiveListing(
+                error = root.optString("error", "读取压缩包失败"),
+                errorCode = root.optString("code").takeIf { it.isNotEmpty() } ?: "other",
+            )
         }
         val array = root.optJSONArray("items") ?: JSONArray()
         val items = ArrayList<NativeArchiveItem>(array.length())
@@ -270,6 +273,7 @@ object ArkeNative {
                 path = item.optString("path"),
                 size = item.optLong("size"),
                 isDir = item.optBoolean("dir"),
+                encrypted = item.optBoolean("encrypted"),
             )
         }
         return NativeArchiveListing(
@@ -279,17 +283,25 @@ object ArkeNative {
             dirs = root.optInt("dirs"),
             size = root.optLong("size"),
             complete = root.optBoolean("complete", true),
+            changeable = root.optBoolean("changeable"),
+            changeError = root.optString("changeError").takeIf { it.isNotEmpty() && !root.isNull("changeError") },
+            encrypted = root.optBoolean("encrypted"),
+            passwordSupported = root.optBoolean("passwordSupported"),
             items = items,
         )
     }
 
-    /** 启动后台解压（一次只能一个任务）。 */
-    fun archiveExtractStart(archivePath: String, destPath: String): NativeExtractStart =
+    /** 启动后台解压（一次只能一个任务）；`password` 用于加密的 zip / 7z。 */
+    fun archiveExtractStart(
+        archivePath: String,
+        destPath: String,
+        password: String? = null,
+    ): NativeExtractStart =
         if (!loaded) {
             NativeExtractStart(ok = false, error = "当前设备 ABI 未包含原生库")
         } else {
             runCatching {
-                val root = JSONObject(nativeArchiveExtractStart(archivePath, destPath))
+                val root = JSONObject(nativeArchiveExtractStart(archivePath, destPath, password))
                 NativeExtractStart(root.optBoolean("ok"), root.optString("error").takeIf { it.isNotEmpty() })
             }.getOrElse { NativeExtractStart(ok = false, error = "启动解压失败：${it.message ?: it.javaClass.simpleName}") }
         }
@@ -321,19 +333,60 @@ object ArkeNative {
         if (loaded) runCatching { nativeArchiveExtractCancel() }
     }
 
-    /** 把压缩包里单个文件取到 destDir，用于直接预览。 */
-    fun archiveExtractOne(archivePath: String, entryPath: String, destDir: String): NativeExtractOne =
+    /** 把压缩包里单个文件取到 destDir，用于直接预览；`password` 用于加密条目。 */
+    fun archiveExtractOne(
+        archivePath: String,
+        entryPath: String,
+        destDir: String,
+        password: String? = null,
+    ): NativeExtractOne =
         if (!loaded) {
-            NativeExtractOne(ok = false, error = "当前设备 ABI 未包含原生库")
+            NativeExtractOne(ok = false, error = "当前设备 ABI 未包含原生库", errorCode = "other")
         } else {
             runCatching {
-                val root = JSONObject(nativeArchiveExtractOne(archivePath, entryPath, destDir))
+                val root = JSONObject(nativeArchiveExtractOne(archivePath, entryPath, destDir, password))
                 NativeExtractOne(
                     ok = root.optBoolean("ok"),
                     file = root.optString("file").takeIf { it.isNotEmpty() },
                     error = root.optString("error").takeIf { it.isNotEmpty() },
+                    errorCode = root.optString("code").takeIf { it.isNotEmpty() },
                 )
-            }.getOrElse { NativeExtractOne(ok = false, error = it.message ?: it.javaClass.simpleName) }
+            }.getOrElse {
+                NativeExtractOne(
+                    ok = false,
+                    error = it.message ?: it.javaClass.simpleName,
+                    errorCode = "other",
+                )
+            }
+        }
+
+    /** 修改 zip：`opsJson` 为 `[{"op":"add"|"move"|"mkdir"|"delete",...}]`。 */
+    fun archiveChange(
+        archivePath: String,
+        opsJson: String,
+        password: String? = null,
+    ): NativeArchiveChangeResult =
+        if (!loaded) {
+            NativeArchiveChangeResult(ok = false, error = "当前设备 ABI 未包含原生库", errorCode = "other")
+        } else {
+            runCatching {
+                val root = JSONObject(nativeArchiveChange(archivePath, opsJson, password))
+                NativeArchiveChangeResult(
+                    ok = root.optBoolean("ok"),
+                    files = root.optInt("files"),
+                    dirs = root.optInt("dirs"),
+                    moved = root.optInt("moved"),
+                    deleted = root.optInt("deleted"),
+                    error = root.optString("error").takeIf { it.isNotEmpty() },
+                    errorCode = root.optString("code").takeIf { it.isNotEmpty() },
+                )
+            }.getOrElse {
+                NativeArchiveChangeResult(
+                    ok = false,
+                    error = it.message ?: it.javaClass.simpleName,
+                    errorCode = "other",
+                )
+            }
         }
 
     /** RAW 内嵌 JPEG 预览字节；没有返回 null。 */
@@ -363,17 +416,22 @@ object ArkeNative {
         }.getOrElse { NativeRawInfo(error = "读取 RAW 信息失败：${it.message ?: it.javaClass.simpleName}") }
     }
 
-    private external fun nativeArchiveEntriesPath(path: String, max: Int): String
+    private external fun nativeArchiveEntriesPath(path: String, max: Int, password: String?): String
 
-    private external fun nativeArchiveEntriesBytes(name: String, bytes: ByteArray, max: Int): String
-
-    private external fun nativeArchiveExtractStart(archivePath: String, destPath: String): String
+    private external fun nativeArchiveExtractStart(archivePath: String, destPath: String, password: String?): String
 
     private external fun nativeArchiveExtractStatus(): String
 
     private external fun nativeArchiveExtractCancel()
 
-    private external fun nativeArchiveExtractOne(archivePath: String, entryPath: String, destDir: String): String
+    private external fun nativeArchiveExtractOne(
+        archivePath: String,
+        entryPath: String,
+        destDir: String,
+        password: String?,
+    ): String
+
+    private external fun nativeArchiveChange(archivePath: String, opsJson: String, password: String?): String
 
     private external fun nativeRawPreview(path: String): ByteArray?
 

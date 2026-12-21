@@ -3,6 +3,34 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.12.0] — 2026-12-21
+
+「压缩包深化」：补齐常见格式与密码输入，解压可选目录，zip 包内可增删改名。
+
+### 新增
+- **更多格式**（`rust/arke-android-bridge/src/archive/extra.rs`）：`tar.xz`（`lzma-rust2` XZ 解码）、`tar.bz2`（`bzip2` 的 `MultiBzDecoder`，默认纯 Rust 后端）、`tar.zst`（`ruzstd` 流式解码）与 RAR（`rar-codec` 0.7，Apache-2.0，纯 Rust：RAR4 / RAR5 存储、LZ / Huffman、PPMd，固实包，RAR5 分卷）。Android 不再依赖 Windows 自带 libarchive，全部在桥接层用纯 Rust 补齐。
+- **RAR 分卷**：从 `.part1.rar`（按原数字位数补零续卷）或 `.rar + .r00/.r01…` 打开，同目录自动找齐；从中间卷打开会提示从第 1 卷开始；分卷用只读 `mmap` 映射，不整包复制到堆。加密 RAR、RAR7 新压缩算法与未覆盖的过滤器会给出明确中文提示（错误码 `unsupported`）。
+- **密码输入**：压缩包 JNI 接口增加可选 `password`，列目录 / 解压 / 取单文件 / 包内修改全链路支持；错误统一映射为稳定 `code`（`encrypted` / `wrong_password` / `unsupported` / `unchangeable` / `exists` / `format` / `corrupt` / `other`）。加密 zip（ZipCrypto / AES）与 7z（含头部加密）弹密码框，输错提示「密码不正确，请重试」；密码只在当前压缩包页内保存，不持久化。
+- **解压到自选目录**：`TaskOperations.extract` 支持 `destParent`，在所选本机目录下新建同名文件夹（重名自动加序号），后台任务、进度、取消照旧；新增应用内文件夹选择器（压缩包所在目录 / 内部存储 / 下载快捷入口、上一级、子目录列表）。默认解压文件夹名兼容分卷（`photos.zip.001` → `photos`、`movie.part1.rar` → `movie`）。
+- **zip 包内编辑**：新增 `nativeArchiveChange(archivePath, opsJson, password)`，经上游 `change_zip` 支持新增 / 移动（重命名）/ 新建文件夹 / 删除；未改动条目按原始字节拷贝，写临时文件 + 读回校验 + 原子替换，失败或取消不损坏原包；非 zip、分卷、签名、自解压壳、多密码、嵌套包返回明确原因。压缩包页提供「新建文件夹」「添加文件…」（可一次多选，复制到缓存后添加）、行内「重命名」「删除」（危险确认）；加密 zip 修改带密码；名称校验禁止 `/`、`\`、`.`、`..`。
+- **压缩包页重做**（`ui/preview/ArchiveScreen.kt`、`ArchiveDialogs.kt`、`core/files/ArchiveListing.kt`）：按路径列目录（`nativeArchiveEntriesPath`）、目录归并与隐式目录补全（目录优先排序）、顶部统计（格式、文件数、文件夹数、解压后约多大、已加密、可编辑、条目未读全）、单文件预览上限 128 MB、加密条目点开再弹密码；SAF 压缩包 ≤ 64 MB 先复制到缓存再走同一套浏览 / 预览逻辑（只读，编辑入口禁用），离开页面清理缓存。
+- 新增 Rust 依赖：`lzma-rust2`、`bzip2`、`ruzstd`、`rar-codec`、`tar`、`memmap2`、`serde`、`serde_json`；`zip` 仅测试用（含 `aes-crypto`）。
+
+### 变更
+- JNI：`nativeArchiveEntriesPath(path, max, password)`、`nativeArchiveExtractStart(archivePath, destPath, password)`、`nativeArchiveExtractOne(archivePath, entryPath, destDir, password)`、新增 `nativeArchiveChange(…, password)`；移除 `nativeArchiveEntriesBytes`（SAF 改为缓存副本按路径处理）；Kotlin 数据类补充 `changeable` / `changeError` / `encrypted` / `passwordSupported` / `errorCode`。
+- `FileNames.archiveFolderName` 支持 `.zip.001`、`.tar.gz.001`、`.part1.rar` 等分卷命名。
+
+### 说明 / 已知限制
+- 压缩创建仍仅 zip（默认压缩级别，不支持加密与分卷）；7z / tar 创建未做。
+- 包内编辑仅 zip，且为整包重写（大包耗时与临时空间翻倍）；包内文件「编辑后写回压缩包」、任意路径移动、编辑撤销未接入。
+- 加密 RAR、RAR7 新压缩算法与部分 RAR4 VM 过滤器不支持（有明确提示）。
+- 压缩包内搜索、图片缩略图、勾选部分解压、常用密码库、解压同名冲突策略（覆盖 / 重命名）未做；SAF 压缩包 > 64 MB 不能浏览。
+- 仅完成编译、打包与单元测试校验，**尚未真机走验**。
+
+### 测试
+- Rust 单测 27 → 31 项（新增 tar.xz / bz2 / zst 往返、RAR5 存储包列目录与解压、加密 zip 弹密码、zip 新增 / 重命名 / 新建文件夹 / 删除）；解压相关用例串行执行，避免全局解压状态互相干扰。
+- Kotlin 单测 80 → 88 项（新增压缩包目录归并 7 项、分卷文件夹名 1 项）。
+
 ## [0.11.1] — 2026-12-21
 
 「编辑体验」精简版：撤销 / 重做与纯文本查找 / 替换。按「手机上先保持简洁、0.13 之后再做深度与性能对齐」的思路，只补最常用的两块。
@@ -325,6 +353,7 @@
 
 ---
 
+[0.12.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.12.0
 [0.11.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.11.1
 [0.11.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.11.0
 [0.10.3]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.3

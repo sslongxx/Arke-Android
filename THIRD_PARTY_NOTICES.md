@@ -18,7 +18,7 @@ Arke Android 自身以 **AGPL-3.0-only** 分发（完整文本见仓库根目录
    `rust/arke-android-bridge` 只做 JNI 参数搬运与结果封装，未修改上游源码。
    修改说明见 [NOTICE](NOTICE)。
 2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、
-   琥珀色分层文件夹图标、单色线框界面图标（共 241 个），以及 `app/src/main/java/com/arke/android/ui/theme/`
+   琥珀色分层文件夹图标、单色线框界面图标（共 244 个），以及 `app/src/main/java/com/arke/android/ui/theme/`
    下的配色、文件夹色层、字体、圆角与强调色预设，均由原版桌面应用的设计规范与 SVG 模板转换而来：
    涉及上游 `crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs` 等。
    图标模板按原版 OKLCH 规则着色后转为 Android VectorDrawable，未复制其 Rust 源码。
@@ -97,7 +97,19 @@ Apache-2.0 全文：<https://www.apache.org/licenses/LICENSE-2.0>
 
 - `jni` crate（<https://github.com/jni-rs/jni-rs>）：MIT / Apache-2.0 双许可
 - `arke-core`、`arke-formats` 及其传递依赖：来自 Koimsurai/Arke（AGPL-3.0-only）。
-  完整的 crate 依赖树可用 `cd rust && cargo tree` 查看。
+- 压缩包解码（0.12.0 新增，均为纯 Rust、无外部命令行依赖）：
+
+| crate | 版本 | 用途 | 许可 |
+| --- | --- | --- | --- |
+| `rar-codec` | 0.7.0 | RAR4 / RAR5 解码（存储、LZ / Huffman、PPMd、固实包、RAR5 分卷） | Apache-2.0 |
+| `lzma-rust2` | 0.26.x | tar.xz 的 XZ 解码 | Apache-2.0 |
+| `bzip2`（默认后端 `libbz2-rs-sys`） | 0.6.x / 0.2.x | tar.bz2 的 bzip2 解码 | MIT OR Apache-2.0；`libbz2-rs-sys` 为 bzip2-1.0.6 许可 |
+| `ruzstd` | 0.9.x | tar.zst 的 zstd 解码 | MIT |
+| `tar` | 0.4.x | tar 流式解析 | MIT OR Apache-2.0 |
+| `memmap2` | 0.9.x | RAR 分卷只读内存映射 | MIT OR Apache-2.0 |
+| `serde` / `serde_json` | 1.x | 包内修改指令与 JSON 结果序列化 | MIT OR Apache-2.0 |
+
+  完整的 crate 依赖树与许可字段可用 `cd rust && cargo tree` / `cargo metadata` 查看。
 
 ---
 

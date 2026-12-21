@@ -1,7 +1,11 @@
-//! 压缩包：按真实路径列目录、后台解压（进度 / 取消）、取单个文件到缓存。
+//! 压缩包：列目录、后台解压（进度 / 取消）、取单个文件到缓存、zip 包内增删改名，以及密码输入。
 //!
-//! 全部复用 `arke-core::archive`：路径安全、不覆盖已有文件、跳过链接等规则与桌面版一致。
-//! Android 上用不了的外部工具格式（RAR、tar.xz/bz2/zst）在这里给出明确错误。
+//! zip / tar / tar.gz / 7z 复用 `arke-core::archive`（`read_tree` / `extract` / `change_zip`），
+//! 路径安全、不覆盖已有文件、跳过链接等规则与桌面版一致；
+//! tar.xz / tar.bz2 / tar.zst 与 RAR 由 `archive/extra.rs` 用纯 Rust 解码器补上（Android 没有
+//! Windows 自带的 libarchive）。错误统一映射成中文提示与稳定的 `code`，供界面决定弹密码框还是报错。
+
+mod extra;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,108 +13,252 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use arke_core::archive::{
-    self, ArchiveError, ArchiveKind, ExtractOptions, ExtractProgress, TreeOptions,
+    self, ArchiveError, ArchiveKind, ExtractOptions, ExtractProgress, ExtractSummary, NodeId,
+    TreeOptions, Unchangeable, ZipChange, change_zip, read_tree,
 };
+use serde::Deserialize;
+use serde_json::{Value, json};
 
 const MAX_ITEMS_CAP: usize = 50_000;
-
-fn escape(out: &mut String, text: &str) {
-    crate::catalog::push_json_escaped(out, text);
-}
-
-fn kind_of(name: &str) -> Result<ArchiveKind, String> {
-    archive::archive_kind(name).ok_or_else(|| "不认识的压缩包格式".to_owned())
-}
-
-fn check_kind(kind: ArchiveKind) -> Result<(), String> {
-    if kind.needs_path() {
-        // 非 Windows 平台没有 libarchive：RAR / tar.xz / tar.bz2 / tar.zst 无法解压。
-        return Err(format!(
-            "{} 在 Android 上暂不支持（需要外部解压工具）",
-            kind.label()
-        ));
-    }
-    Ok(())
-}
-
-fn listing_json(kind: ArchiveKind, listing: archive::ArchiveListing) -> String {
-    let mut listing = listing;
-    listing = listing.into_tree_order();
-    let mut out = String::with_capacity(256 + listing.items.len() * 96);
-    out.push_str("{\"ok\":true,\"kind\":\"");
-    escape(&mut out, kind.label());
-    out.push_str("\",\"files\":");
-    out.push_str(&listing.files.to_string());
-    out.push_str(",\"dirs\":");
-    out.push_str(&listing.dirs.to_string());
-    out.push_str(",\"size\":");
-    out.push_str(&listing.size.to_string());
-    out.push_str(",\"complete\":");
-    out.push_str(if listing.complete { "true" } else { "false" });
-    out.push_str(",\"items\":[");
-    for (i, item) in listing.items.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        out.push_str("{\"path\":\"");
-        escape(&mut out, &item.path);
-        out.push_str("\",\"size\":");
-        out.push_str(&item.size.to_string());
-        out.push_str(",\"dir\":");
-        out.push_str(if item.is_dir { "true" } else { "false" });
-        out.push('}');
-    }
-    out.push_str("]}");
-    out
-}
-
-fn error_json(message: &str) -> String {
-    let mut out = String::from("{\"ok\":false,\"error\":\"");
-    escape(&mut out, message);
-    out.push_str("\"}");
-    out
-}
 
 fn decode_legacy(raw: &[u8]) -> String {
     String::from_utf8_lossy(raw).into_owned()
 }
 
-/// 本机路径列目录（不用把整个压缩包读进内存）。
-#[must_use]
-pub fn entries_path_json(path: &str, max: usize) -> String {
-    let max = max.clamp(1, MAX_ITEMS_CAP);
-    let name = Path::new(path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let kind = match kind_of(&name) {
-        Ok(kind) => kind,
-        Err(message) => return error_json(&message),
-    };
-    if let Err(message) = check_kind(kind) {
-        return error_json(&message);
-    }
-    match archive::list_path(kind, Path::new(path), max, &decode_legacy) {
-        Ok(listing) => listing_json(kind, listing),
-        Err(err) => error_json(&err.to_string()),
+fn error_json(message: &str, code: &str) -> String {
+    json!({"ok": false, "error": message, "code": code}).to_string()
+}
+
+fn unchangeable_message(reason: Unchangeable) -> &'static str {
+    match reason {
+        Unchangeable::Format => "只有 zip 压缩包支持包内修改",
+        Unchangeable::Split => "分卷压缩包不支持包内修改",
+        Unchangeable::Program => "这是带自解压外壳的压缩包，不支持包内修改",
+        Unchangeable::Signed => "这个压缩包带有签名，不支持包内修改",
+        Unchangeable::Unknown => "这个压缩包含有无法原样保留的内容，不支持包内修改",
+        Unchangeable::Passwords => "压缩包内的文件使用多种密码加密，不支持往里面添加文件",
+        Unchangeable::Nested => "嵌套在其他压缩包里的压缩包不支持直接修改，请先解压",
     }
 }
 
-/// 内存字节列目录（SAF 来源把内容读进来后用）。
-#[must_use]
-pub fn entries_bytes_json(name: &str, bytes: &[u8], max: usize) -> String {
-    let max = max.clamp(1, MAX_ITEMS_CAP);
-    let kind = match kind_of(name) {
-        Ok(kind) => kind,
-        Err(message) => return error_json(&message),
-    };
-    if let Err(message) = check_kind(kind) {
-        return error_json(&message);
+/// 把上游错误映射成（中文提示，稳定错误码）。
+fn map_archive_error(err: &ArchiveError) -> (String, &'static str) {
+    match err {
+        ArchiveError::Encrypted => ("这个压缩包有密码保护，请输入密码".to_owned(), "encrypted"),
+        ArchiveError::WrongPassword => ("密码不正确，或压缩包已损坏".to_owned(), "wrong_password"),
+        ArchiveError::UnsupportedMethod { method } => (
+            format!("压缩包使用了暂不支持的压缩方法：{method}"),
+            "unsupported",
+        ),
+        ArchiveError::Unchangeable { reason } => {
+            (unchangeable_message(*reason).to_owned(), "unchangeable")
+        }
+        ArchiveError::ItemExists { name } => {
+            (format!("压缩包里已经有同名项目：{name}"), "exists")
+        }
+        ArchiveError::IntoItself { name } => {
+            (format!("不能把文件夹移动到它自己里面：{name}"), "other")
+        }
+        ArchiveError::Changed { .. } => ("压缩包在操作过程中被其他程序修改，请重试".to_owned(), "other"),
+        ArchiveError::MissingPart { path } => {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (format!("分卷不完整，缺少：{name}"), "other")
+        }
+        ArchiveError::Exists { .. } => ("目标位置已存在同名文件".to_owned(), "exists"),
+        ArchiveError::BadName { source } => (format!("名称不合法：{source}"), "other"),
+        ArchiveError::NotZip { .. } => ("不是有效的 zip 压缩包".to_owned(), "format"),
+        ArchiveError::NotTar { .. } => ("不是有效的 tar 压缩包".to_owned(), "format"),
+        ArchiveError::NotSevenZip { .. } => ("不是有效的 7z 压缩包".to_owned(), "format"),
+        ArchiveError::CorruptSevenZip { .. } => ("7z 压缩包数据已损坏".to_owned(), "corrupt"),
+        ArchiveError::CorruptZip { .. } => ("zip 压缩包数据已损坏".to_owned(), "corrupt"),
+        ArchiveError::CorruptTar { .. } => ("tar 压缩包数据已损坏".to_owned(), "corrupt"),
+        other => (other.to_string(), "other"),
     }
-    let reader = std::io::Cursor::new(bytes.to_vec());
-    match archive::list(kind, reader, max, &decode_legacy) {
-        Ok(listing) => listing_json(kind, listing),
-        Err(err) => error_json(&err.to_string()),
+}
+
+/// 按文件头判断格式，读不到再按扩展名。
+fn detect_kind(path: &str, name: &str) -> Result<ArchiveKind, String> {
+    use std::io::Read as _;
+    if let Ok(mut file) = std::fs::File::open(path) {
+        let mut head = [0u8; archive::HEAD_LEN];
+        let mut len = 0;
+        while len < head.len() {
+            match file.read(&mut head[len..]) {
+                Ok(0) => break,
+                Ok(n) => len += n,
+                Err(_) => break,
+            }
+        }
+        if let Some(kind) = archive::kind_by_head(&head[..len]) {
+            return Ok(kind);
+        }
+    }
+    archive::archive_kind(name).ok_or_else(|| "不认识的压缩包格式".to_owned())
+}
+
+fn file_name_of(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn password_supported(kind: ArchiveKind) -> bool {
+    matches!(kind, ArchiveKind::Zip | ArchiveKind::SevenZip)
+}
+
+// ───────────────────────── 列目录 ─────────────────────────
+
+fn item_json(path: &str, size: u64, is_dir: bool, encrypted: bool) -> Value {
+    json!({"path": path, "size": size, "dir": is_dir, "encrypted": encrypted})
+}
+
+fn collect_items(
+    tree: &arke_core::archive::ArchiveTree,
+    id: NodeId,
+    prefix: &str,
+    max: usize,
+    items: &mut Vec<Value>,
+    truncated: &mut bool,
+) {
+    if *truncated {
+        return;
+    }
+    for child in tree.children(id) {
+        let node = tree.node(child);
+        let path = if prefix.is_empty() {
+            node.name.to_owned()
+        } else {
+            format!("{prefix}/{}", node.name)
+        };
+        if items.len() < max {
+            items.push(item_json(&path, node.size, node.is_dir, node.encrypted));
+        } else {
+            *truncated = true;
+            return;
+        }
+        if node.is_dir {
+            collect_items(tree, child, &path, max, items, truncated);
+        }
+    }
+}
+
+/// 整棵树里是否有加密条目；顺便返回条目总数（不构造路径，快）。
+fn any_encrypted(tree: &arke_core::archive::ArchiveTree) -> bool {
+    let mut stack = vec![NodeId::ROOT];
+    while let Some(id) = stack.pop() {
+        for child in tree.children(id) {
+            let node = tree.node(child);
+            if node.encrypted {
+                return true;
+            }
+            if node.is_dir {
+                stack.push(child);
+            }
+        }
+    }
+    false
+}
+
+fn tree_listing_json(
+    kind: ArchiveKind,
+    tree: &arke_core::archive::ArchiveTree,
+    max: usize,
+) -> String {
+    let totals = tree.totals(NodeId::ROOT);
+    let mut items = Vec::new();
+    let mut truncated = false;
+    collect_items(tree, NodeId::ROOT, "", max, &mut items, &mut truncated);
+    let (changeable, change_error) = match tree.changeable() {
+        Ok(()) => (true, Value::Null),
+        Err(reason) => (false, Value::String(unchangeable_message(reason).to_owned())),
+    };
+    let encrypted = any_encrypted(tree);
+    json!({
+        "ok": true,
+        "kind": kind.label(),
+        "files": totals.files,
+        "dirs": totals.dirs,
+        "size": totals.size,
+        "complete": tree.is_complete() && !truncated,
+        "changeable": changeable,
+        "changeError": change_error,
+        "encrypted": encrypted,
+        "passwordSupported": password_supported(kind),
+        "items": items,
+    })
+    .to_string()
+}
+
+fn extra_listing_json(
+    kind: ArchiveKind,
+    listing: extra::Listing,
+    changeable: bool,
+    change_error: &str,
+) -> String {
+    let items: Vec<Value> = listing
+        .items
+        .into_iter()
+        .map(|i| item_json(&i.path, i.size, i.is_dir, i.encrypted))
+        .collect();
+    json!({
+        "ok": true,
+        "kind": kind.label(),
+        "files": listing.files,
+        "dirs": listing.dirs,
+        "size": listing.size,
+        "complete": listing.complete,
+        "changeable": changeable,
+        "changeError": change_error,
+        "encrypted": listing.encrypted,
+        "passwordSupported": password_supported(kind),
+        "items": items,
+    })
+    .to_string()
+}
+
+/// 本机路径列目录（支持密码：7z 头部加密需要，zip 列表本身不需要）。
+#[must_use]
+pub fn entries_path_json(path: &str, max: usize, password: Option<&str>) -> String {
+    let max = max.clamp(1, MAX_ITEMS_CAP);
+    if !Path::new(path).is_file() {
+        return error_json("找不到压缩包文件", "other");
+    }
+    let name = file_name_of(path);
+    let kind = match detect_kind(path, &name) {
+        Ok(kind) => kind,
+        Err(message) => return error_json(&message, "format"),
+    };
+    if extra::is_extra(kind) {
+        return match extra::list(kind, Path::new(path), max) {
+            Ok(listing) => extra_listing_json(
+                kind,
+                listing,
+                false,
+                unchangeable_message(Unchangeable::Format),
+            ),
+            Err(err) => error_json(&err.message, err.code),
+        };
+    }
+    let cancel = AtomicBool::new(false);
+    let opts = TreeOptions {
+        cancel: &cancel,
+        progress: &|_| {},
+        partial: &|_| {},
+        partial_every: Duration::from_secs(60),
+        decode_legacy: &decode_legacy,
+        local_time: &|_| None,
+        password,
+    };
+    match read_tree(Path::new(path), kind, &opts) {
+        Ok(tree) => tree_listing_json(kind, &tree, max),
+        Err(err) => {
+            let (message, code) = map_archive_error(&err);
+            error_json(&message, code)
+        }
     }
 }
 
@@ -155,36 +303,28 @@ fn state_lock() -> &'static Mutex<ExtractState> {
     EXTRACT_STATE.get_or_init(|| Mutex::new(ExtractState::default()))
 }
 
-fn executable_error(err: ArchiveError) -> String {
-    match err {
-        ArchiveError::Encrypted | ArchiveError::WrongPassword => {
-            "这个压缩包有密码保护，暂不支持输入密码解压".to_owned()
-        }
-        other => other.to_string(),
-    }
+fn record_progress(p: ExtractProgress) {
+    let mut state = state_lock().lock().unwrap_or_else(|e| e.into_inner());
+    state.done = p.done;
+    state.total = p.total;
+    state.files = p.files;
 }
 
 /// 启动后台解压；同一时间只允许一个任务。返回 `{"ok":true}` 或错误 JSON。
 #[must_use]
-pub fn extract_start(archive_path: &str, dest_path: &str) -> String {
-    let name = Path::new(archive_path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let kind = match kind_of(&name) {
+pub fn extract_start(archive_path: &str, dest_path: &str, password: Option<&str>) -> String {
+    let name = file_name_of(archive_path);
+    let kind = match detect_kind(archive_path, &name) {
         Ok(kind) => kind,
-        Err(message) => return error_json(&message),
+        Err(message) => return error_json(&message, "format"),
     };
-    if let Err(message) = check_kind(kind) {
-        return error_json(&message);
-    }
     if !Path::new(archive_path).is_file() {
-        return error_json("找不到压缩包文件");
+        return error_json("找不到压缩包文件", "other");
     }
     {
         let mut state = state_lock().lock().unwrap_or_else(|e| e.into_inner());
         if state.running {
-            return error_json("已经有一个解压任务在运行");
+            return error_json("已经有一个解压任务在运行", "other");
         }
         *state = ExtractState {
             running: true,
@@ -195,28 +335,31 @@ pub fn extract_start(archive_path: &str, dest_path: &str) -> String {
     EXTRACT_CANCEL.store(false, Ordering::SeqCst);
     let archive_owned = archive_path.to_owned();
     let dest_owned = dest_path.to_owned();
+    let password_owned = password.map(str::to_owned);
     let spawned = std::thread::Builder::new()
         .name("arke-archive-extract".to_owned())
         .spawn(move || {
-            let opts = ExtractOptions {
-                cancel: &EXTRACT_CANCEL,
-                progress: &|p: ExtractProgress| {
-                    let mut state = state_lock().lock().unwrap_or_else(|e| e.into_inner());
-                    state.done = p.done;
-                    state.total = p.total;
-                    state.files = p.files;
-                },
-                decode_legacy: &decode_legacy,
-                local_time: &|_| None,
-                password: None,
-                workers: 1,
+            let result: Result<ExtractSummary, (String, &'static str)> = if extra::is_extra(kind) {
+                extra::extract(
+                    kind,
+                    Path::new(&archive_owned),
+                    Path::new(&dest_owned),
+                    &EXTRACT_CANCEL,
+                    &|p: ExtractProgress| record_progress(p),
+                )
+                .map_err(|err| (err.message, err.code))
+            } else {
+                let opts = ExtractOptions {
+                    cancel: &EXTRACT_CANCEL,
+                    progress: &record_progress,
+                    decode_legacy: &decode_legacy,
+                    local_time: &|_| None,
+                    password: password_owned.as_deref(),
+                    workers: 1,
+                };
+                archive::extract(Path::new(&archive_owned), Path::new(&dest_owned), kind, &opts)
+                    .map_err(|err| map_archive_error(&err))
             };
-            let result = archive::extract(
-                Path::new(&archive_owned),
-                Path::new(&dest_owned),
-                kind,
-                &opts,
-            );
             let mut state = state_lock().lock().unwrap_or_else(|e| e.into_inner());
             state.running = false;
             state.finished = true;
@@ -228,8 +371,8 @@ pub fn extract_start(archive_path: &str, dest_path: &str) -> String {
                     state.skipped_unsafe = summary.skipped_unsafe;
                     state.cancelled = summary.cancelled;
                 }
-                Err(err) => {
-                    state.error = Some(executable_error(err));
+                Err((message, _)) => {
+                    state.error = Some(message);
                 }
             }
         });
@@ -246,40 +389,22 @@ pub fn extract_start(archive_path: &str, dest_path: &str) -> String {
 #[must_use]
 pub fn extract_status_json() -> String {
     let state = state_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let mut out = String::from("{\"started\":");
     let started = state.finished || state.running;
-    out.push_str(if started { "true" } else { "false" });
-    out.push_str(",\"running\":");
-    out.push_str(if state.running { "true" } else { "false" });
-    out.push_str(",\"finished\":");
-    out.push_str(if state.finished { "true" } else { "false" });
-    out.push_str(",\"done\":");
-    out.push_str(&state.done.to_string());
-    out.push_str(",\"total\":");
-    out.push_str(&state.total.to_string());
-    out.push_str(",\"files\":");
-    out.push_str(&state.files.to_string());
-    out.push_str(",\"dirs\":");
-    out.push_str(&state.dirs.to_string());
-    out.push_str(",\"skippedExisting\":");
-    out.push_str(&state.skipped_existing.to_string());
-    out.push_str(",\"skippedUnsafe\":");
-    out.push_str(&state.skipped_unsafe.to_string());
-    out.push_str(",\"cancelled\":");
-    out.push_str(if state.cancelled { "true" } else { "false" });
-    out.push_str(",\"error\":");
-    match &state.error {
-        Some(err) => {
-            out.push('"');
-            escape(&mut out, err);
-            out.push('"');
-        }
-        None => out.push_str("null"),
-    }
-    out.push_str(",\"dest\":\"");
-    escape(&mut out, &state.dest);
-    out.push_str("\"}");
-    out
+    json!({
+        "started": started,
+        "running": state.running,
+        "finished": state.finished,
+        "done": state.done,
+        "total": state.total,
+        "files": state.files,
+        "dirs": state.dirs,
+        "skippedExisting": state.skipped_existing,
+        "skippedUnsafe": state.skipped_unsafe,
+        "cancelled": state.cancelled,
+        "error": state.error,
+        "dest": state.dest,
+    })
+    .to_string()
 }
 
 /// 请求取消正在进行的解压。
@@ -289,19 +414,145 @@ pub fn extract_cancel() {
 
 /// 把压缩包里的单个文件取到 `dest_dir`（用于点开预览）；返回 JSON `{"ok":true,"file":"..."}`。
 #[must_use]
-pub fn extract_one_json(archive_path: &str, entry_path: &str, dest_dir: &str) -> String {
-    let name = Path::new(archive_path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let kind = match kind_of(&name) {
+pub fn extract_one_json(
+    archive_path: &str,
+    entry_path: &str,
+    dest_dir: &str,
+    password: Option<&str>,
+) -> String {
+    let name = file_name_of(archive_path);
+    let kind = match detect_kind(archive_path, &name) {
         Ok(kind) => kind,
-        Err(message) => return error_json(&message),
+        Err(message) => return error_json(&message, "format"),
     };
-    if let Err(message) = check_kind(kind) {
-        return error_json(&message);
+    if extra::is_extra(kind) {
+        return match extra::extract_one(kind, Path::new(archive_path), entry_path, Path::new(dest_dir)) {
+            Ok(file) => json!({"ok": true, "file": file.to_string_lossy()}).to_string(),
+            Err(err) => error_json(&err.message, err.code),
+        };
     }
-    let archive = Path::new(archive_path);
+    let archive_path = Path::new(archive_path);
+    let cancel = AtomicBool::new(false);
+    let tree_opts = TreeOptions {
+        cancel: &cancel,
+        progress: &|_| {},
+        partial: &|_| {},
+        partial_every: Duration::from_millis(250),
+        decode_legacy: &decode_legacy,
+        local_time: &|_| None,
+        password,
+    };
+    let tree = match archive::read_tree(archive_path, kind, &tree_opts) {
+        Ok(tree) => tree,
+        Err(err) => {
+            let (message, code) = map_archive_error(&err);
+            return error_json(&message, code);
+        }
+    };
+    let Some(node_id) = tree.find(entry_path) else {
+        return error_json("压缩包里找不到这个文件（可能列表未读全）", "other");
+    };
+    if tree.node(node_id).is_dir {
+        return error_json("这是一个文件夹", "other");
+    }
+    let opts = ExtractOptions {
+        cancel: &cancel,
+        progress: &|_| {},
+        decode_legacy: &decode_legacy,
+        local_time: &|_| None,
+        password,
+        workers: 1,
+    };
+    let dest = PathBuf::from(dest_dir);
+    if let Err(err) = std::fs::create_dir_all(&dest) {
+        return error_json(&format!("无法创建缓存目录：{err}"), "other");
+    }
+    match archive::extract_items(archive_path, &tree, &[node_id], &dest, &opts) {
+        Ok(summary) => {
+            let file_path = std::fs::read_dir(&dest).ok().and_then(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .find(|path| path.is_file())
+            });
+            let Some(file_path) = file_path else {
+                return error_json("无法读取压缩包里的这个文件", "other");
+            };
+            if summary.files == 0 {
+                return error_json("无法读取压缩包里的这个文件", "other");
+            }
+            json!({"ok": true, "file": file_path.to_string_lossy()}).to_string()
+        }
+        Err(err) => {
+            let (message, code) = map_archive_error(&err);
+            error_json(&message, code)
+        }
+    }
+}
+
+// ───────────────────────── zip 包内修改 ─────────────────────────
+
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum ClashArg {
+    #[default]
+    Fail,
+    Skip,
+    Replace,
+}
+
+impl From<ClashArg> for archive::Clash {
+    fn from(value: ClashArg) -> Self {
+        match value {
+            ClashArg::Fail => Self::Fail,
+            ClashArg::Skip => Self::Skip,
+            ClashArg::Replace => Self::Replace,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+enum ChangeOp {
+    Add {
+        from: String,
+        to: String,
+        #[serde(default)]
+        clash: ClashArg,
+    },
+    Move {
+        from: String,
+        to: String,
+        #[serde(default)]
+        clash: ClashArg,
+    },
+    Mkdir {
+        path: String,
+    },
+    Delete {
+        path: String,
+    },
+}
+
+/// 修改 zip：增（从本机路径）/ 删 / 改名移动 / 新建文件夹，一次原子重写。
+#[must_use]
+pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -> String {
+    let name = file_name_of(archive_path);
+    let kind = match detect_kind(archive_path, &name) {
+        Ok(kind) => kind,
+        Err(message) => return error_json(&message, "format"),
+    };
+    if kind != ArchiveKind::Zip {
+        return error_json(unchangeable_message(Unchangeable::Format), "unchangeable");
+    }
+    let ops: Vec<ChangeOp> = match serde_json::from_str(ops_json) {
+        Ok(ops) => ops,
+        Err(err) => return error_json(&format!("修改指令格式错误：{err}"), "other"),
+    };
+    if ops.is_empty() {
+        return json!({"ok": true, "files": 0, "dirs": 0, "moved": 0, "deleted": 0})
+            .to_string();
+    }
     let cancel = AtomicBool::new(false);
     let tree_opts = TreeOptions {
         cancel: &cancel,
@@ -312,50 +563,57 @@ pub fn extract_one_json(archive_path: &str, entry_path: &str, dest_dir: &str) ->
         local_time: &|_| None,
         password: None,
     };
-    let tree = match archive::read_tree(archive, kind, &tree_opts) {
+    let tree = match read_tree(Path::new(archive_path), kind, &tree_opts) {
         Ok(tree) => tree,
-        Err(err) => return error_json(&executable_error(err)),
+        Err(err) => {
+            let (message, code) = map_archive_error(&err);
+            return error_json(&message, code);
+        }
     };
-    let Some(node_id) = tree.find(entry_path) else {
-        return error_json("压缩包里找不到这个文件（可能列表未读全）");
-    };
-    if tree.node(node_id).is_dir {
-        return error_json("这是一个文件夹");
+    if let Err(reason) = tree.changeable() {
+        return error_json(unchangeable_message(reason), "unchangeable");
     }
-    let opts = ExtractOptions {
+    let changes: Vec<ZipChange> = ops
+        .into_iter()
+        .map(|op| match op {
+            ChangeOp::Add { from, to, clash } => ZipChange::Add {
+                from: PathBuf::from(from),
+                to,
+                clash: clash.into(),
+            },
+            ChangeOp::Move { from, to, clash } => ZipChange::Move {
+                from,
+                to,
+                clash: clash.into(),
+            },
+            ChangeOp::Mkdir { path } => ZipChange::NewFolder { path },
+            ChangeOp::Delete { path } => ZipChange::Delete { path },
+        })
+        .collect();
+    let opts = archive::ChangeOptions {
         cancel: &cancel,
         progress: &|_| {},
         decode_legacy: &decode_legacy,
         local_time: &|_| None,
-        password: None,
-        workers: 1,
+        password,
     };
-    let dest = PathBuf::from(dest_dir);
-    if let Err(err) = std::fs::create_dir_all(&dest) {
-        return error_json(&format!("无法创建缓存目录：{err}"));
-    }
-    match archive::extract_items(archive, &tree, &[node_id], &dest, &opts) {
-        Ok(summary) => {
-            let file_path = std::fs::read_dir(&dest)
-                .ok()
-                .and_then(|entries| {
-                    entries
-                        .flatten()
-                        .map(|entry| entry.path())
-                        .find(|path| path.is_file())
-                });
-            let Some(file_path) = file_path else {
-                return error_json("无法读取压缩包里的这个文件");
-            };
-            if summary.files == 0 {
-                return error_json("无法读取压缩包里的这个文件");
-            }
-            let mut out = String::from("{\"ok\":true,\"file\":\"");
-            escape(&mut out, &file_path.to_string_lossy());
-            out.push_str("\"}");
-            out
+    match change_zip(Path::new(archive_path), tree.stamp(), &changes, &opts) {
+        Ok(summary) => json!({
+            "ok": true,
+            "files": summary.files,
+            "dirs": summary.dirs,
+            "moved": summary.moved,
+            "deleted": summary.deleted,
+            "kept": summary.kept.len(),
+            "skipped": summary.skipped.len(),
+            "cancelled": summary.cancelled,
+            "undo": summary.undo.is_some(),
+        })
+        .to_string(),
+        Err(err) => {
+            let (message, code) = map_archive_error(&err);
+            error_json(&message, code)
         }
-        Err(err) => error_json(&executable_error(err)),
     }
 }
 
@@ -363,7 +621,11 @@ pub fn extract_one_json(archive_path: &str, entry_path: &str, dest_dir: &str) ->
 mod tests {
     use super::*;
     use std::io::Write as _;
+    use std::sync::Mutex;
     use std::time::{Duration, Instant};
+
+    /// 后台解压状态是进程级单例，涉及解压的测试串行跑。
+    static TEST_EXTRACT_LOCK: Mutex<()> = Mutex::new(());
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -395,20 +657,30 @@ mod tests {
     fn lists_zip_by_path() {
         let dir = temp_dir("list");
         let zip = sample_zip(&dir);
-        let json = entries_path_json(zip.to_str().unwrap(), 100);
-        assert!(json.contains("\"ok\":true"), "{json}");
-        assert!(json.contains("docs/readme.txt"), "{json}");
-        assert!(json.contains("top.txt"), "{json}");
-        assert!(json.contains("\"files\":2"), "{json}");
+        let json = entries_path_json(zip.to_str().unwrap(), 100, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        assert_eq!(root["files"], 2, "{json}");
+        assert_eq!(root["changeable"], true, "{json}");
+        assert_eq!(root["passwordSupported"], true, "{json}");
+        let paths: Vec<&str> = root["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["path"].as_str().unwrap())
+            .collect();
+        assert!(paths.contains(&"docs/readme.txt"), "{paths:?}");
+        assert!(paths.contains(&"top.txt"), "{paths:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn extracts_and_reads_one() {
+        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = temp_dir("extract");
         let zip = sample_zip(&dir);
         let dest = dir.join("out");
-        let started = extract_start(zip.to_str().unwrap(), dest.to_str().unwrap());
+        let started = extract_start(zip.to_str().unwrap(), dest.to_str().unwrap(), None);
         assert!(started.contains("\"ok\":true"), "{started}");
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -427,9 +699,214 @@ mod tests {
             zip.to_str().unwrap(),
             "docs/readme.txt",
             one_dir.to_str().unwrap(),
+            None,
         );
         assert!(one.contains("\"ok\":true"), "{one}");
         assert_eq!(std::fs::read(one_dir.join("readme.txt")).unwrap(), b"hello archive");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changes_zip_add_move_mkdir_delete() {
+        let dir = temp_dir("change");
+        let zip = sample_zip(&dir);
+        let extra_file = dir.join("new.txt");
+        std::fs::write(&extra_file, b"brand new").unwrap();
+        let ops = serde_json::json!([
+            {"op": "mkdir", "path": "fresh"},
+            {"op": "add", "from": extra_file.to_string_lossy(), "to": "fresh/new.txt", "clash": "fail"},
+            {"op": "move", "from": "top.txt", "to": "fresh/top-renamed.txt", "clash": "fail"},
+            {"op": "delete", "path": "docs/readme.txt"}
+        ])
+        .to_string();
+        let json = change_json(zip.to_str().unwrap(), &ops, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        assert_eq!(root["files"], 1, "{json}");
+        assert_eq!(root["moved"], 1, "{json}");
+        assert_eq!(root["deleted"], 1, "{json}");
+
+        let listing = entries_path_json(zip.to_str().unwrap(), 100, None);
+        let listing: Value = serde_json::from_str(&listing).unwrap();
+        let paths: Vec<&str> = listing["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["path"].as_str().unwrap())
+            .collect();
+        assert!(paths.contains(&"fresh/new.txt"), "{paths:?}");
+        assert!(paths.contains(&"fresh/top-renamed.txt"), "{paths:?}");
+        assert!(!paths.contains(&"top.txt"), "{paths:?}");
+        assert!(!paths.contains(&"docs/readme.txt"), "{paths:?}");
+
+        // 同名再添加：按 fail 策略应报 exists
+        let ops = serde_json::json!([
+            {"op": "add", "from": extra_file.to_string_lossy(), "to": "fresh/new.txt", "clash": "fail"}
+        ])
+        .to_string();
+        let json = change_json(zip.to_str().unwrap(), &ops, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], false, "{json}");
+        assert_eq!(root["code"], "exists", "{json}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tar_compressed_formats_roundtrip() {
+        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        use std::io::Write as _;
+        let dir = temp_dir("tarx");
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            let data = b"compressed tar hello";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append_data(&mut header, "inner/hello.txt", &data[..]).unwrap();
+            builder.finish().unwrap();
+        }
+
+        // xz
+        let xz_path = dir.join("sample.tar.xz");
+        {
+            let file = std::fs::File::create(&xz_path).unwrap();
+            let mut writer = lzma_rust2::XzWriter::new(file, lzma_rust2::XzOptions::default()).unwrap();
+            writer.write_all(&tar_bytes).unwrap();
+            writer.finish().unwrap();
+        }
+        let json = entries_path_json(xz_path.to_str().unwrap(), 100, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        assert_eq!(root["files"], 1, "{json}");
+        assert_eq!(root["items"][0]["path"], "inner/hello.txt", "{json}");
+        let out = dir.join("out-xz");
+        let started = extract_start(xz_path.to_str().unwrap(), out.to_str().unwrap(), None);
+        assert!(started.contains("\"ok\":true"), "{started}");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let status = extract_status_json();
+            if status.contains("\"finished\":true") {
+                assert!(!status.contains("\"error\":\""), "{status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "extract timed out: {status}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read(out.join("inner/hello.txt")).unwrap(), b"compressed tar hello");
+
+        // bzip2
+        let bz_path = dir.join("sample.tar.bz2");
+        {
+            let file = std::fs::File::create(&bz_path).unwrap();
+            let mut writer = bzip2::write::BzEncoder::new(file, bzip2::Compression::default());
+            writer.write_all(&tar_bytes).unwrap();
+            writer.finish().unwrap();
+        }
+        let json = entries_path_json(bz_path.to_str().unwrap(), 100, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        let one = extract_one_json(bz_path.to_str().unwrap(), "inner/hello.txt", dir.join("one-bz").to_str().unwrap(), None);
+        assert!(one.contains("\"ok\":true"), "{one}");
+
+        // zstd
+        let zst_path = dir.join("sample.tar.zst");
+        {
+            let encoded = ruzstd::encoding::compress_to_vec(
+                &tar_bytes[..],
+                ruzstd::encoding::CompressionLevel::Fastest,
+            );
+            std::fs::write(&zst_path, encoded).unwrap();
+        }
+        let json = entries_path_json(zst_path.to_str().unwrap(), 100, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        assert_eq!(root["files"], 1, "{json}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rar5_store_lists_and_extracts() {
+        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = temp_dir("rar");
+        let path = dir.join("demo.rar");
+        let mut builder = rar_codec::ArchiveBuilder::new();
+        builder.add_stored("docs/inside.txt", b"rar payload").unwrap();
+        std::fs::write(&path, builder.finish()).unwrap();
+        let json = entries_path_json(path.to_str().unwrap(), 100, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        assert_eq!(root["files"], 1, "{json}");
+        assert_eq!(root["changeable"], false, "{json}");
+        assert_eq!(root["items"][0]["path"], "docs/inside.txt", "{json}");
+
+        let out = dir.join("out-rar");
+        let started = extract_start(path.to_str().unwrap(), out.to_str().unwrap(), None);
+        assert!(started.contains("\"ok\":true"), "{started}");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status = extract_status_json();
+            if status.contains("\"finished\":true") {
+                assert!(!status.contains("\"error\":\""), "{status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "extract timed out: {status}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read(out.join("docs/inside.txt")).unwrap(), b"rar payload");
+        let one = extract_one_json(path.to_str().unwrap(), "docs/inside.txt", dir.join("one-rar").to_str().unwrap(), None);
+        assert!(one.contains("\"ok\":true"), "{one}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encrypted_zip_asks_for_password() {
+        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = temp_dir("enc");
+        let path = dir.join("secret.zip");
+        {
+            let file = std::fs::File::create(&path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default()
+                .with_aes_encryption(zip::AesMode::Aes256, "pw123");
+            zip.start_file("secret.txt", options).unwrap();
+            zip.write_all(b"top secret").unwrap();
+            zip.finish().unwrap();
+        }
+        let json = entries_path_json(path.to_str().unwrap(), 100, None);
+        let root: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(root["ok"], true, "{json}");
+        assert_eq!(root["encrypted"], true, "{json}");
+
+        let out = dir.join("out-none");
+        let started = extract_start(path.to_str().unwrap(), out.to_str().unwrap(), None);
+        assert!(started.contains("\"ok\":true"), "{started}");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status: Value = serde_json::from_str(&extract_status_json()).unwrap();
+            if status["finished"] == true {
+                assert!(status["error"].as_str().unwrap_or("").contains("密码"), "{status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "extract timed out: {status}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        let out_ok = dir.join("out-ok");
+        let started = extract_start(path.to_str().unwrap(), out_ok.to_str().unwrap(), Some("pw123"));
+        assert!(started.contains("\"ok\":true"), "{started}");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status: Value = serde_json::from_str(&extract_status_json()).unwrap();
+            if status["finished"] == true {
+                assert!(status["error"].is_null(), "{status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "extract timed out: {status}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read(out_ok.join("secret.txt")).unwrap(), b"top secret");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

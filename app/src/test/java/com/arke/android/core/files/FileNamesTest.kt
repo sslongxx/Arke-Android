@@ -18,6 +18,17 @@ class FileNamesTest {
     }
 
     @Test
+    fun stripsSplitVolumeNumbers() {
+        assertEquals("photos", FileNames.archiveFolderName("photos.zip.001"))
+        assertEquals("data", FileNames.archiveFolderName("data.tar.gz.001"))
+        assertEquals("pack", FileNames.archiveFolderName("pack.7z.001"))
+        assertEquals("movie", FileNames.archiveFolderName("movie.part1.rar"))
+        assertEquals("movie", FileNames.archiveFolderName("movie.PART01.RAR"))
+        // 点号不是三位分卷编号时不按分卷处理
+        assertEquals("report", FileNames.archiveFolderName("report.1234"))
+    }
+
+    @Test
     fun suffixMatchIsCaseInsensitive() {
         assertEquals("archive", FileNames.archiveFolderName("archive.ZIP"))
         assertEquals("data", FileNames.archiveFolderName("data.Tar.GZ"))

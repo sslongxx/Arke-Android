@@ -46,10 +46,15 @@ data class NativeIndexHit(
 
 data class NativeIndexResult(val hits: List<NativeIndexHit>, val truncated: Boolean)
 
-/** 压缩包目录里的一项，字段与 Rust 侧 `archive::entries_*` 对应。 */
-data class NativeArchiveItem(val path: String, val size: Long, val isDir: Boolean)
+/** 压缩包目录里的一项，字段与 Rust 侧 `archive::entries_path_json` 对应。 */
+data class NativeArchiveItem(
+    val path: String,
+    val size: Long,
+    val isDir: Boolean,
+    val encrypted: Boolean = false,
+)
 
-/** 压缩包目录列表。 */
+/** 压缩包目录列表。`errorCode` 为 `encrypted` / `wrong_password` 等稳定错误码。 */
 data class NativeArchiveListing(
     val ok: Boolean = false,
     val kindLabel: String = "压缩包",
@@ -57,8 +62,13 @@ data class NativeArchiveListing(
     val dirs: Int = 0,
     val size: Long = 0,
     val complete: Boolean = true,
+    val changeable: Boolean = false,
+    val changeError: String? = null,
+    val encrypted: Boolean = false,
+    val passwordSupported: Boolean = false,
     val items: List<NativeArchiveItem> = emptyList(),
     val error: String? = null,
+    val errorCode: String? = null,
 )
 
 /** 启动后台解压的结果。 */
@@ -81,7 +91,23 @@ data class NativeExtractStatus(
 )
 
 /** 把压缩包内单个文件取到缓存目录的结果。 */
-data class NativeExtractOne(val ok: Boolean, val file: String? = null, val error: String? = null)
+data class NativeExtractOne(
+    val ok: Boolean,
+    val file: String? = null,
+    val error: String? = null,
+    val errorCode: String? = null,
+)
+
+/** zip 包内修改（增删改名 / 新建文件夹）的结果。 */
+data class NativeArchiveChangeResult(
+    val ok: Boolean,
+    val files: Int = 0,
+    val dirs: Int = 0,
+    val moved: Int = 0,
+    val deleted: Int = 0,
+    val error: String? = null,
+    val errorCode: String? = null,
+)
 
 /** RAW 嵌入预览的方向与拍摄信息。 */
 data class NativeRawInfo(

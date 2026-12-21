@@ -7,11 +7,25 @@ object FileNames {
         ".txz", ".tzst", ".zip", ".7z", ".rar", ".tar",
     )
 
-    /** 解压文件夹默认名：去掉压缩扩展名；没有名字时退回「解压结果」。 */
+    private val BYTE_SPLIT_SUFFIX = Regex("""\.\d{3}$""")
+    private val RAR_PART = Regex("""^(.*)\.part\d+\.rar$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * 解压文件夹默认名：去掉压缩扩展名与分卷编号（`x.zip.001`、`x.part1.rar` 都取 `x`）；
+     * 没有名字时退回「解压结果」。
+     */
     fun archiveFolderName(fileName: String): String {
-        val lower = fileName.lowercase()
+        var name = fileName
+        if (BYTE_SPLIT_SUFFIX.containsMatchIn(name)) {
+            val stripped = name.replace(BYTE_SPLIT_SUFFIX, "")
+            if (ARCHIVE_SUFFIXES.any { stripped.lowercase().endsWith(it) }) name = stripped
+        }
+        RAR_PART.matchEntire(name)?.let { match ->
+            return match.groupValues[1].trim('.', ' ').ifBlank { "解压结果" }
+        }
+        val lower = name.lowercase()
         val cut = ARCHIVE_SUFFIXES.firstOrNull { lower.endsWith(it) }
-        val stem = if (cut != null) fileName.dropLast(cut.length) else fileName.substringBeforeLast('.', fileName)
+        val stem = if (cut != null) name.dropLast(cut.length) else name.substringBeforeLast('.', name)
         return stem.trim('.', ' ').ifBlank { "解压结果" }
     }
 

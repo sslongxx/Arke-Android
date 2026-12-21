@@ -9,10 +9,28 @@
 压缩包、文本/Office/EPUB/图片信息等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
 并按原版 Arke 的设计规范（三层底色、语义色、强调色、图标与字体圆角）重做了整套外观。
 
-当前版本：**0.11.1**（毛坯阶段，功能可用但仍在快速迭代）。
+当前版本：**0.12.0**（毛坯阶段，功能可用但仍在快速迭代）。
 下载：[Releases](https://github.com/sslongxx/Arke-Android/releases)（debug 签名 APK）。
 
 ---
+
+## 0.12.0 亮点（压缩包深化）
+
+- **更多格式**：新增 **RAR4 / RAR5**（纯 Rust 解码，存储 / LZ / Huffman / PPMd、固实包、RAR5 分卷）与
+  **tar.xz / tar.bz2 / tar.zst**；加上原有 zip / 7z / tar / tar.gz，常见压缩格式都能浏览、预览、解压；
+  zip / 7z / RAR 分卷在同目录自动找齐（`.zip.001`、`.part1.rar` 等），解压文件夹名自动去掉分卷编号。
+- **密码输入**：加密 zip（ZipCrypto / AES）与 7z（含头部加密）弹密码框，输错提示重试；
+  加密 RAR 与 RAR7 新压缩算法给出明确说明（内置解码器暂不支持）；密码只在当前压缩包页内有效，不落盘。
+- **解压到自选目录**：压缩包页菜单「解压到…」打开应用内文件夹选择器（压缩包所在目录 / 内部存储 / 下载快捷入口），
+  在所选本机文件夹下新建同名子文件夹再解压；任务中心、进度通知与取消照旧。
+- **zip 包内编辑**：压缩包页可「新建文件夹」「添加文件…」（一次多选）、行内「重命名」「删除」；
+  整包原子重写（未改动条目按原始字节拷贝、写临时文件 + 读回校验 + 替换），失败或取消不损坏原包；
+  加密 zip 修改时带密码。非 zip（7z / tar / RAR）与分卷、签名、多密码等包会明确说明不支持修改。
+- **浏览改进**：按路径列目录、目录归并与隐藏目录补全、顶部统计（格式 / 文件数 / 文件夹数 / 解压后大小 / 是否加密 /
+  是否可编辑）、加密条目点开再输密码；SAF 压缩包 ≤ 64 MB 复制到缓存后同样可浏览、预览（只读）。
+- **许可与实现**：全部纯 Rust 内置（`rar-codec` Apache-2.0、`lzma-rust2`、`bzip2`、`ruzstd`、`tar`），
+  不依赖外部命令行或其它 App；不声明 `INTERNET` 权限。
+- **测试**：Rust 单测 27 → 31 项，Kotlin 单测 80 → 88 项（新增压缩包目录归并、分卷命名等）。
 
 ## 0.11.1 亮点（编辑体验）
 
@@ -69,7 +87,7 @@
 - **任务面板**：顶栏菜单「任务」与活动任务条；查看进行中 / 最近任务，可取消、清除已完成。
 - **同名冲突**：冲突时任务挂起，对话框在任何页面弹出，同时发高优先级通知；回答后继续，可勾选后续沿用。
 - **中断提示**：应用在任务完成前被关闭时，下次启动提示哪些任务被中断。
-- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项，0.11.0 增至 65 项，0.11.1 增至 80 项）。
+- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项，0.11.0 增至 65 项，0.11.1 增至 80 项，0.12.0 增至 88 项）。
 
 ## 0.9.1 修复（真机测试反馈）
 
@@ -124,7 +142,7 @@
   可取消；解压离开压缩包页面也会继续。
 - **可靠性**：同卷删除 / 还原 / 移动直接 `renameTo` 秒完成；删除、重命名、新建、粘贴后可「撤销」；
   同名冲突逐项询问（保留两者 / 覆盖 / 跳过，可全部应用）；防把文件夹粘进自身。
-- **压缩**：选中项流式压成 zip（可取消、失败删半成品、完成后可撤销）。
+- **压缩**：选中项流式压成 zip（默认压缩级别，可取消、失败删半成品、完成后可撤销）；暂不支持 7z / tar 创建、加密与分卷创建。
 - **系统集成**：分享接收（文件 / 多文件 / 纯文本）、系统「打开方式」、文件夹固定到桌面快捷方式；
   更多菜单可固定当前文件夹，桌面点击直达。
 
@@ -145,7 +163,10 @@
 - **RAW**：CR2 / CR3 / NEF / ARW / DNG / ORF / RW2 / RAF 等 20 种，读取内嵌 JPEG 预览与拍摄信息。
 - **SVG**：关闭脚本的 WebView 静态渲染。
 - **音视频**：系统 `VideoView` 自动播放；`MediaPlayer` 播放 / 暂停与进度。
-- **压缩包**：逐层进入压缩包内目录、取单个内部文件到缓存预览、整包解压到同名文件夹（后台进度、可取消）。
+- **压缩包**：支持 zip / 7z / tar / tar.gz / tar.xz / tar.bz2 / tar.zst / RAR4·RAR5 与 zip / 7z / RAR 分卷；
+  逐层进入目录、取内部文件到缓存用内置预览器打开（单文件上限 128 MB）、整包解压到同名文件夹或自选本机目录
+  （后台任务、进度通知、可取消）；加密 zip / 7z 弹密码框；zip 包内可新建文件夹、添加文件、重命名、删除
+  （整包原子重写）；SAF 压缩包 ≤ 64 MB 复制到缓存后只读浏览。
 - **PDF**：内置「轻阅版」阅读器（移植自 [sslongxx/qingyue](https://github.com/sslongxx/qingyue)，MIT）：
   连续滚动、16%–400% 双指缩放、双击缩放、页面总览、跳页、书签、右侧快速滚动条、三档夜间、
   适应宽度、锁定倍率、阅读常亮、按文档记住页码与倍率；设置里可切回 Arke 原生逐页预览。
@@ -181,7 +202,7 @@ app/                             Kotlin + Jetpack Compose
     SearchBars.kt / SearchResults.kt / SearchHighlight.kt
   ui/preview/                    预览分派与文档类（PreviewScreen）、图片（ImagePreview）、
                                  音视频（MediaPreviews）、系统 PDF（PdfPreview）、
-                                 RAW/SVG（SpecialPreviews）、压缩包（ArchiveScreen）
+                                 RAW/SVG（SpecialPreviews）、压缩包（ArchiveScreen / ArchiveDialogs）
   ui/preview/pdf/                轻阅版 PDF 阅读器（渲染、手势、总览、书签、夜间滤镜、界面壳）
   ui/editor/                     文本 / 代码编辑器：EditText 承载输入 + 行号侧栏 + 语法高亮（CodeEditorView）、
                                  编辑页（EditorScreen）、查找 / 替换面板（FindReplacePanel）
@@ -191,8 +212,8 @@ app/                             Kotlin + Jetpack Compose
                                  StorageVolumes（卷枚举与热插拔监听）、VolumeRoots（卷根/路径解析纯函数）、
                                  NodeIo、Trash、AllFilesAccess
   core/files/                    文件名/类型/排序筛选、搜索词解析（SearchQuery）、批量重命名、属性检查、ZipCreator、
-                                 文本编解码（TextCodec）、语法分词解析（SyntaxTokens）、文本读写（TextFileStore）、
-                                 查找替换（TextSearch）、撤销重做栈（TextEditHistory）
+                                 压缩包目录归并（ArchiveListing）、文本编解码（TextCodec）、语法分词解析（SyntaxTokens）、
+                                 文本读写（TextFileStore）、查找替换（TextSearch）、撤销重做栈（TextEditHistory）
   core/prefs/                    应用设置、每文件夹视图记忆、书签与最近、会话状态（SessionStore）
   core/index/                    后台索引任务（WorkManager CoroutineWorker）
   core/media/                    缩略图解码与缓存
@@ -209,7 +230,8 @@ rust/arke-android-bridge          cdylib，只做参数搬运与 HTML/JSON 产�
   src/preview.rs                 Markdown / 代码文本 → HTML（+ 单测）
   src/editor.rs                  编辑器语法高亮分词 → UTF-16 下标（+ 单测）
   src/formats.rs                 Office / EPUB 封面 / 压缩包目录 HTML / 图片信息 / RAW 预览（+ 单测）
-  src/archive.rs                 压缩包按路径列目录、后台解压、取单文件（+ 单测）
+  src/archive.rs                 压缩包按路径列目录、后台解压、取单文件、zip 包内增删改名、密码与错误码（+ 单测）
+  src/archive/extra.rs           tar.xz / bz2 / zst 与 RAR4 / RAR5 的纯 Rust 解码、分卷续卷、解压（+ 单测）
         │ cargo git 依赖，固定 rev
         ▼
 arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61feb747）
@@ -237,7 +259,7 @@ arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61fe
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-本次发布的调试包在 `dist/arke-android-0.11.1-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
+本次发布的调试包在 `dist/arke-android-0.12.0-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
 
 ### 重新编译 Rust 桥接层
 
@@ -252,8 +274,8 @@ export ANDROID_NDK_HOME=/path/to/android-ndk
 ### 单元测试
 
 ```bash
-./gradlew :app:testDebugUnitTest   # Kotlin 80 项
-cd rust && cargo test              # Rust 27 项（不依赖 Android）
+./gradlew :app:testDebugUnitTest   # Kotlin 88 项
+cd rust && cargo test              # Rust 31 项（不依赖 Android）
 ```
 
 ### 安装到设备
@@ -276,7 +298,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 目标系统 | Android 16（API 36） |
 | ABI | arm64-v8a、x86_64 |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.11.1（versionCode 23） |
+| 当前版本 | 0.12.0（versionCode 24） |
 
 - **所有文件访问权限**：Android 11+ 使用 `MANAGE_EXTERNAL_STORAGE`（跳转系统设置页开启）；Android 8–10 申请
   `READ/WRITE_EXTERNAL_STORAGE`。未授权时可先使用应用专属目录，或通过 SAF 授权单个文件夹。
@@ -295,13 +317,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   重建全盘索引、排序、任务、回收站、设置、关于；在文件夹内还有「添加书签」「固定当前文件夹到桌面」。有任务运行时顶栏下方会出现活动任务条。
 - 系统入口：其他应用分享文件 / 文本给 Arke → 保存到 `下载/Arke`；在「打开方式」里选 Arke 可直接预览文件；
   桌面文件夹快捷方式点击后直接进入该目录。
-- 预览页顶栏返回，正文区按文件类型自动分派；文本 / 代码预览页顶栏点「编辑」进入编辑器，可切换编码并保存；压缩包页可逐层进入、解压；设置页可切换主题与强调色。
+- 预览页顶栏返回，正文区按文件类型自动分派；文本 / 代码预览页顶栏点「编辑」进入编辑器，可切换编码并保存；压缩包页可逐层进入、预览内部文件、「解压」或菜单里「解压到…」，可编辑的 zip 还可在菜单里新建文件夹 / 添加文件、行内重命名 / 删除；设置页可切换主题与强调色。
 
 ---
 
 ## 已验证 / 未验证
 
-- **已验证（构建与自测）**：`cargo test` 27 项通过；Kotlin 单元测试 80 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（25 个 JNI 符号）；
+- **已验证（构建与自测）**：`cargo test` 31 项通过；Kotlin 单元测试 88 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（25 个 JNI 符号）；
   `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、244 个 `ic_arke_*` 资源、
   `MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider，
   以及 `MainActivity` 的 VIEW（content/file）、SEND、SEND_MULTIPLE 意图过滤器、`singleTask` 与 WorkManager 的合并清单组件。
@@ -312,7 +334,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - **尚未实机走查**：0.4.0 起的视图/缩略图/文件夹记忆、0.5.x 轻阅阅读器其余功能、0.6.0 操作可靠性、
   0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果、0.10.0 的后台任务与通知、
   0.10.1 的分享接收 / 打开方式 / 桌面快捷方式、0.10.2 的 SD 卡 / U 盘热插拔（需要可移除存储设备）、
-  0.10.3 的权限回收 / 会话恢复 / 后台索引 / 横屏与折叠屏布局、0.11.0 的文本 / 代码编辑（输入、编码切换、保存、只读与大文件提示）、0.11.1 的撤销 / 重做与查找替换。
+  0.10.3 的权限回收 / 会话恢复 / 后台索引 / 横屏与折叠屏布局、0.11.0 的文本 / 代码编辑（输入、编码切换、保存、只读与大文件提示）、0.11.1 的撤销 / 重做与查找替换、0.12.0 的 RAR / tar 压缩格式、加密包密码、解压到自选目录与 zip 包内编辑。
   如遇异常，优先看 `adb logcat`。
 
 ---
@@ -326,12 +348,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   未知扩展名使用通用图标 + 扩展名字母徽标；并非上游全部图标一一对应。
 - **预览**：EPUB 只有封面；旧版 Office（.doc/.xls/.ppt）不读；RAW 只显示内嵌预览；SVG 无交互与动画；
   大文件整页渲染上限 64 MB。
-- **压缩包**：zip / tar / tar.gz / 7z 可浏览与解压；tar.xz / bz2 / zst / rar 缺外部工具；
-  加密包不能输入密码；浏览最多 2 万项、内部预览上限 128 MB；SAF 包超过 64 MB 只能浏览目录。
+- **压缩包**：zip / 7z / tar / tar.gz / tar.xz / tar.bz2 / tar.zst / RAR4·RAR5 与 zip / 7z / RAR 分卷可浏览与解压；
+  加密 zip / 7z 可输入密码，**加密 RAR、RAR7 新压缩算法与部分 RAR4 VM 过滤器暂不支持**；
+  压缩创建仍仅 zip（无加密、无分卷、无 7z / tar 创建）；包内编辑仅 zip 且为整包重写（大包耗时与临时空间翻倍），
+  不支持 7z / tar / RAR 修改、包内文件编辑回写、任意路径移动与增量更新；
+  浏览最多 2 万项、内部预览上限 128 MB；无包内搜索、图片缩略图与勾选部分解压；
+  SAF 压缩包 ≤ 64 MB 复制到缓存后只读浏览，超过 64 MB 或需要解压 / 修改时请先复制到本机；
+  解压遇到同名文件统一跳过，不提供覆盖 / 重命名选项。
 - **PDF**：轻阅版未移植内部链接跳页，无文本搜索/选择/复制，无横向翻页或双页；页位图只做内存缓存；
   SAF 文档会复制到缓存再打开；书签与进度按文档地址保存，移动文件后会丢失。
 - **文件操作**：撤销只保留最近一次；没有重做、任务暂停/恢复、校验、暂存架；批量重命名内还原/清空不可撤销；
-  压缩只支持 zip、固定解压到同名文件夹；回收站在应用私有目录，卸载即清空。
+  压缩只支持 zip；解压默认新建同名文件夹，也可选择本机其它目录（仍在该目录下新建同名子文件夹），SAF 压缩包不能直接解压；回收站在应用私有目录，卸载即清空。
 - **后台任务**：任务串行执行；应用被强制结束（划掉最近任务 / 系统杀进程）后不会续跑，下次启动只提示中断；
   等待同名冲突时会一直占用队列直到回答或取消。
 - **热插拔**：卷监听只在应用进程存活时生效；SAF 授权的目录不跟踪物理卷，书签 / 最近里指向已拔出卷的路径不会自动清理
@@ -358,10 +385,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 「安卓底座」已交付：0.10.0 任务中心 + 前台服务 + 测试/CI，0.10.1 分享 / 打开方式 / 桌面固定文件夹 + 结构整理，
 0.10.2 SD 卡 / U 盘热插拔，0.10.3 权限回收检测 / 会话恢复 / WorkManager 后台索引 / 宽屏与横屏走查。
 0.11.0 交付文本 / 代码编辑骨架（就地保存、编码识别与切换、行号、语法高亮），0.11.1 补上精简版编辑体验
-（撤销 / 重做、纯文本查找替换）。按「先补齐功能面、0.13 之后再做性能与深度对齐」的节奏，后续：
+（撤销 / 重做、纯文本查找替换），0.12.0 交付压缩包深化（RAR 与 tar.xz / bz2 / zst、加密包密码、解压到自选目录、
+zip 包内增删改名）。按「先补齐功能面、0.13 之后再做性能与深度对齐」的节奏，后续：
 
-1. **压缩包深度（0.12.0）**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
-2. **网络位置（0.13.0）**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
+1. **网络位置（0.13.0）**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
+2. **压缩包继续深化（按需）**：7z / tar 创建、加密与分卷创建、zip 条目更新回写与增量更新、RAR 加密与新算法、
+   包内搜索 / 缩略图 / 部分解压、常用密码库（对比见 [docs/archive-comparison.md](docs/archive-comparison.md)）。
 3. **0.13 之后统一打磨**：正则查找、自动缩进、括号配对、自动换行开关、多标签 / 十六进制、性能与体验对齐原版；
    EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、多语言、应用内许可页、Kotlin 测试继续补齐。
 
@@ -375,6 +404,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 「轻阅版」PDF 阅读器移植并改写了 [sslongxx/qingyue](https://github.com/sslongxx/qingyue)（MIT）；
   其余第三方依赖与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
-- 与 MT 管理器的能力对照、差距与排期见 [docs/mt-comparison.md](docs/mt-comparison.md)。
+- 与 MT 管理器的能力对照、差距与排期见 [docs/mt-comparison.md](docs/mt-comparison.md)；
+  压缩包与 MT / WinRAR 的三方对照见 [docs/archive-comparison.md](docs/archive-comparison.md)。
 
 本项目与 Koimsurai/Arke 官方无关，是社区的非官方 Android 移植尝试。

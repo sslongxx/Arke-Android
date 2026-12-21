@@ -46,6 +46,16 @@ fn string_or_empty(env: &mut JNIEnv, value: &JString) -> String {
     env.get_string(value).map(|s| s.into()).unwrap_or_default()
 }
 
+fn optional_string(env: &mut JNIEnv, value: &JString) -> Option<String> {
+    if value.as_raw().is_null() {
+        return None;
+    }
+    env.get_string(value)
+        .ok()
+        .map(Into::into)
+        .filter(|text: &String| !text.is_empty())
+}
+
 fn read_int_array(env: &JNIEnv, array: &JIntArray) -> Vec<jint> {
     let len = env.get_array_length(array).unwrap_or(0).max(0) as usize;
     let mut buf = vec![0; len];
@@ -456,54 +466,30 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndex
     if ok { 1 } else { 0 }
 }
 
-// ───────────────────────── 压缩包（路径 / 解压 / 单文件） ─────────────────────────
+// ───────────────────────── 压缩包（路径 / 密码 / 解压 / 单文件 / 包内修改） ─────────────────────────
 
-/// `ArkeNative.nativeArchiveEntriesPath(path: String, max: Int): String`
+/// `ArkeNative.nativeArchiveEntriesPath(path: String, max: Int, password: String?): String`
 ///
-/// 按真实路径列压缩包目录（不整包读入内存），返回 JSON。
+/// 按真实路径列压缩包目录（不整包读入内存），返回 JSON；`code` 为 `encrypted` / `wrong_password` 等。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveEntriesPath<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     path: JString<'local>,
     max: jint,
+    password: JString<'local>,
 ) -> jstring {
     let path = string_or_empty(&mut env, &path);
+    let password = optional_string(&mut env, &password);
     let max = max.max(1) as usize;
     let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        archive::entries_path_json(&path, max)
+        archive::entries_path_json(&path, max, password.as_deref())
     }))
-    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"读取压缩包时发生内部错误\"}".to_owned());
+    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"读取压缩包时发生内部错误\",\"code\":\"other\"}".to_owned());
     new_jstring(&mut env, json)
 }
 
-/// `ArkeNative.nativeArchiveEntriesBytes(name: String, bytes: ByteArray, max: Int): String`
-///
-/// 用内存字节列压缩包目录（SAF 来源），返回 JSON。
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveEntriesBytes<'local>(
-    mut env: JNIEnv<'local>,
-    _this: JObject<'local>,
-    name: JString<'local>,
-    bytes: JByteArray<'local>,
-    max: jint,
-) -> jstring {
-    let name = string_from(&mut env, &name);
-    let max = max.max(1) as usize;
-    let bytes = match env.convert_byte_array(&bytes) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            return new_jstring(&mut env, format!("{{\"ok\":false,\"error\":\"读取文件失败：{err}\"}}"));
-        }
-    };
-    let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        archive::entries_bytes_json(&name, &bytes, max)
-    }))
-    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"读取压缩包时发生内部错误\"}".to_owned());
-    new_jstring(&mut env, json)
-}
-
-/// `ArkeNative.nativeArchiveExtractStart(archivePath: String, destPath: String): String`
+/// `ArkeNative.nativeArchiveExtractStart(archivePath: String, destPath: String, password: String?): String`
 ///
 /// 启动后台解压；返回 `{"ok":true}` 或错误 JSON。
 #[unsafe(no_mangle)]
@@ -512,11 +498,13 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
     _this: JObject<'local>,
     archive_path: JString<'local>,
     dest_path: JString<'local>,
+    password: JString<'local>,
 ) -> jstring {
     let archive_path = string_or_empty(&mut env, &archive_path);
     let dest_path = string_or_empty(&mut env, &dest_path);
+    let password = optional_string(&mut env, &password);
     let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        archive::extract_start(&archive_path, &dest_path)
+        archive::extract_start(&archive_path, &dest_path, password.as_deref())
     }))
     .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"启动解压时发生内部错误\"}".to_owned());
     new_jstring(&mut env, json)
@@ -542,7 +530,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
     archive::extract_cancel();
 }
 
-/// `ArkeNative.nativeArchiveExtractOne(archivePath, entryPath, destDir): String`
+/// `ArkeNative.nativeArchiveExtractOne(archivePath, entryPath, destDir, password): String`
 ///
 /// 把压缩包里的单个文件取到缓存目录，返回 `{"ok":true,"file":"..."}` 或错误 JSON。
 #[unsafe(no_mangle)]
@@ -552,14 +540,37 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
     archive_path: JString<'local>,
     entry_path: JString<'local>,
     dest_dir: JString<'local>,
+    password: JString<'local>,
 ) -> jstring {
     let archive_path = string_or_empty(&mut env, &archive_path);
     let entry_path = string_or_empty(&mut env, &entry_path);
     let dest_dir = string_or_empty(&mut env, &dest_dir);
+    let password = optional_string(&mut env, &password);
     let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        archive::extract_one_json(&archive_path, &entry_path, &dest_dir)
+        archive::extract_one_json(&archive_path, &entry_path, &dest_dir, password.as_deref())
     }))
     .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"提取文件时发生内部错误\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeArchiveChange(archivePath, opsJson, password): String`
+///
+/// 修改 zip 内容（添加 / 删除 / 改名移动 / 新建文件夹），返回结果 JSON。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveChange<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    archive_path: JString<'local>,
+    ops_json: JString<'local>,
+    password: JString<'local>,
+) -> jstring {
+    let archive_path = string_or_empty(&mut env, &archive_path);
+    let ops_json = string_or_empty(&mut env, &ops_json);
+    let password = optional_string(&mut env, &password);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        archive::change_json(&archive_path, &ops_json, password.as_deref())
+    }))
+    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"修改压缩包时发生内部错误\",\"code\":\"other\"}".to_owned());
     new_jstring(&mut env, json)
 }
 

@@ -1,7 +1,11 @@
 package com.arke.android.ui.preview
 
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,57 +52,65 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
+import com.arke.android.core.files.ArchiveChild
+import com.arke.android.core.files.FileNames
+import com.arke.android.core.files.archiveChildren
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.StorageNode
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskOperations
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.nativebridge.NativeArchiveListing
+import com.arke.android.nativebridge.NativeExtractOne
 import com.arke.android.ui.icons.ArkeNameIcon
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeDialog
+import com.arke.android.ui.theme.ArkePrimaryButton
 import com.arke.android.ui.theme.ArkeTextButton
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 private const val ARCHIVE_MAX_ITEMS = 20_000
 private const val MAX_SAF_ARCHIVE_BYTES = 64L * 1024 * 1024
 private const val MAX_INNER_PREVIEW_BYTES = 128L * 1024 * 1024
 
-/** 压缩包内当前层级的一项。 */
-private data class ArchiveChild(
-    val name: String,
-    val path: String,
-    val isDir: Boolean,
-    val size: Long,
+/** 等待用户输入的密码：确认后执行 [onConfirm]，取消只关闭对话框。 */
+private data class PasswordRequest(
+    val message: String?,
+    val initial: String,
+    val onConfirm: (String) -> Unit,
 )
 
-private fun archiveChildren(listing: NativeArchiveListing, prefix: String): List<ArchiveChild> {
-    val map = LinkedHashMap<String, ArchiveChild>()
-    for (item in listing.items) {
-        if (prefix.isNotEmpty() && !item.path.startsWith(prefix)) continue
-        val rest = item.path.removePrefix(prefix)
-        if (rest.isEmpty()) continue
-        val slash = rest.indexOf('/')
-        if (slash < 0) {
-            if (!item.isDir) {
-                map[rest] = ArchiveChild(name = rest, path = item.path, isDir = false, size = item.size)
-            } else {
-                map.putIfAbsent(rest, ArchiveChild(name = rest, path = item.path, isDir = true, size = 0))
-            }
-        } else {
-            val dirName = rest.substring(0, slash)
-            val dirPath = prefix + dirName
-            map.putIfAbsent(dirName, ArchiveChild(name = dirName, path = dirPath, isDir = true, size = 0))
-        }
+private suspend fun extractInnerFile(
+    archiveFile: File,
+    child: ArchiveChild,
+    password: String?,
+    context: android.content.Context,
+): Pair<NativeExtractOne, File> {
+    val dir = File(context.cacheDir, "archive-preview/${UUID.randomUUID()}").apply { mkdirs() }
+    val result = withContext(Dispatchers.IO) {
+        ArkeNative.archiveExtractOne(
+            archivePath = archiveFile.absolutePath,
+            entryPath = child.path,
+            destDir = dir.absolutePath,
+            password = if (child.encrypted) password else null,
+        )
     }
-    return map.values.sortedWith(
-        compareBy<ArchiveChild> { if (it.isDir) 0 else 1 }
-            .thenBy { it.name.lowercase() },
-    )
+    return result to dir
+}
+
+private fun queryDisplayName(context: android.content.Context, uri: Uri): String? {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,42 +119,269 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val localFile = remember(entry.node.key) { (entry.node as? LocalNode)?.file }
+
+    var safFile by remember(entry.node.key) { mutableStateOf<File?>(null) }
     var loading by remember(entry.node.key) { mutableStateOf(true) }
     var listing by remember(entry.node.key) { mutableStateOf<NativeArchiveListing?>(null) }
     var currentPath by remember(entry.node.key) { mutableStateOf("") }
+    var password by remember(entry.node.key) { mutableStateOf<String?>(null) }
+    var passwordDialog by remember { mutableStateOf<PasswordRequest?>(null) }
     var previewEntry by remember { mutableStateOf<Entry?>(null) }
     var tempDir by remember { mutableStateOf<File?>(null) }
     var innerBusy by remember { mutableStateOf<String?>(null) }
-    val localFile = (entry.node as? LocalNode)?.file
+    var busyText by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var rowMenuPath by remember { mutableStateOf<String?>(null) }
+    var newFolderDialog by remember { mutableStateOf(false) }
+    var renameChild by remember { mutableStateOf<ArchiveChild?>(null) }
+    var deleteChild by remember { mutableStateOf<ArchiveChild?>(null) }
+    var folderPicker by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
             runCatching { tempDir?.deleteRecursively() }
+            runCatching { safFile?.parentFile?.deleteRecursively() }
         }
     }
 
-    LaunchedEffect(entry.node.key) {
+    fun promptPassword(message: String?, initial: String, onConfirm: (String) -> Unit) {
+        passwordDialog = PasswordRequest(message, initial, onConfirm)
+    }
+
+    suspend fun loadListing(pwd: String?) {
         loading = true
+        var createdSaf: File? = null
         val result = withContext(Dispatchers.IO) {
-            if (localFile != null) {
-                ArkeNative.archiveEntriesPath(localFile.absolutePath, ARCHIVE_MAX_ITEMS)
+            val local = localFile
+            if (local != null) {
+                ArkeNative.archiveEntriesPath(local.absolutePath, ARCHIVE_MAX_ITEMS, pwd)
             } else {
                 val size = entry.sizeBytes
                 if (size != null && size > MAX_SAF_ARCHIVE_BYTES) {
-                    NativeArchiveListing(error = "SAF 压缩包超过 64 MB，请先复制到本机目录再浏览")
+                    NativeArchiveListing(
+                        error = "SAF 压缩包超过 64 MB，请先复制到本机目录再浏览",
+                        errorCode = "other",
+                    )
                 } else {
-                    val bytes = entry.node.openInput()?.use { it.readBytes() }
+                    val bytes = runCatching { entry.node.openInput()?.use { it.readBytes() } }.getOrNull()
                     if (bytes == null) {
-                        NativeArchiveListing(error = "无法打开文件")
+                        NativeArchiveListing(error = "无法打开文件", errorCode = "other")
                     } else {
-                        ArkeNative.archiveEntriesBytes(entry.name, bytes, ARCHIVE_MAX_ITEMS)
+                        val dir = File(context.cacheDir, "archive-saf/${UUID.randomUUID()}").apply { mkdirs() }
+                        val file = File(dir, FileNames.safeReceiveName(entry.name, "archive.bin"))
+                        if (runCatching { file.writeBytes(bytes) }.isFailure) {
+                            dir.deleteRecursively()
+                            NativeArchiveListing(error = "无法复制压缩包到缓存", errorCode = "other")
+                        } else {
+                            createdSaf = file
+                            ArkeNative.archiveEntriesPath(file.absolutePath, ARCHIVE_MAX_ITEMS, pwd)
+                        }
                     }
                 }
             }
         }
+        if (createdSaf != null) {
+            safFile?.parentFile?.deleteRecursively()
+            safFile = createdSaf
+        }
         listing = result
         loading = false
+        if (result.ok) {
+            password = pwd
+        } else if (result.errorCode == "encrypted" || result.errorCode == "wrong_password") {
+            val wrong = result.errorCode == "wrong_password"
+            promptPassword(
+                message = if (wrong) "密码不正确，请重试" else result.error,
+                initial = if (wrong) "" else pwd.orEmpty(),
+            ) { next -> scope.launch { loadListing(next) } }
+        }
     }
+
+    LaunchedEffect(entry.node.key) { loadListing(null) }
+
+    fun currentArchiveFile(): File? = localFile ?: safFile
+
+    fun startExtractNow(destParent: StorageNode?, pwd: String?) {
+        if (localFile == null) {
+            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再解压") }
+            return
+        }
+        TaskManager.get(context).submit(TaskOperations.extract(entry, destParent, pwd))
+        scope.launch { snackbar.showSnackbar("已开始解压，进度见通知或「任务」") }
+    }
+
+    fun startExtract(destParent: StorageNode?) {
+        val current = listing
+        if (current != null && current.encrypted) {
+            if (!current.passwordSupported) {
+                scope.launch { snackbar.showSnackbar("这个压缩包的内容已加密，当前格式暂不支持输入密码") }
+                return
+            }
+            promptPassword("这个压缩包有加密内容，请输入密码", password.orEmpty()) { next ->
+                password = next
+                startExtractNow(destParent, next)
+            }
+            return
+        }
+        startExtractNow(destParent, null)
+    }
+
+    fun openChild(child: ArchiveChild, pwd: String? = password) {
+        if (child.isDir) {
+            currentPath = child.path.trimEnd('/') + "/"
+            return
+        }
+        val archiveFile = currentArchiveFile()
+        if (archiveFile == null) {
+            scope.launch { snackbar.showSnackbar("无法打开压缩包") }
+            return
+        }
+        if (child.size > MAX_INNER_PREVIEW_BYTES) {
+            val size = Formatter.formatShortFileSize(context, child.size)
+            scope.launch { snackbar.showSnackbar("「${child.name}」太大（$size），请先解压后再打开") }
+            return
+        }
+        val current = listing
+        if (child.encrypted && current != null && !current.passwordSupported) {
+            scope.launch { snackbar.showSnackbar("这个文件已加密，当前格式暂不支持输入密码") }
+            return
+        }
+        if (child.encrypted && pwd == null) {
+            promptPassword("这个文件已加密，请输入压缩包密码", "") { next ->
+                scope.launch { openChild(child, next) }
+            }
+            return
+        }
+        scope.launch {
+            innerBusy = child.name
+            val (result, dir) = extractInnerFile(archiveFile, child, pwd, context)
+            innerBusy = null
+            val filePath = result.file
+            if (!result.ok || filePath == null) {
+                runCatching { dir.deleteRecursively() }
+                if (result.errorCode == "wrong_password" || result.errorCode == "encrypted") {
+                    password = null
+                    val wrong = result.errorCode == "wrong_password"
+                    promptPassword(if (wrong) "密码不正确，请重试" else "这个文件已加密，请输入压缩包密码", "") { next ->
+                        scope.launch { openChild(child, next) }
+                    }
+                } else {
+                    snackbar.showSnackbar("无法打开「${child.name}」：${result.error ?: "未知错误"}")
+                }
+            } else {
+                if (pwd != null) password = pwd
+                runCatching { tempDir?.deleteRecursively() }
+                tempDir = dir
+                previewEntry = Entry(LocalNode(File(filePath)))
+            }
+        }
+    }
+
+    fun runChange(opsJson: String, successMessage: String, pwd: String? = password) {
+        val file = localFile
+        if (file == null) {
+            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再修改") }
+            return
+        }
+        if (busyText != null) return
+        busyText = "正在更新压缩包…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ArkeNative.archiveChange(file.absolutePath, opsJson, pwd)
+            }
+            busyText = null
+            if (result.ok) {
+                password = pwd
+                snackbar.showSnackbar(successMessage)
+                loadListing(pwd)
+            } else if (result.errorCode == "encrypted" || result.errorCode == "wrong_password") {
+                promptPassword(
+                    if (result.errorCode == "wrong_password") "密码不正确，请重试" else result.error,
+                    "",
+                ) { next -> runChange(opsJson, successMessage, next) }
+            } else {
+                snackbar.showSnackbar(result.error ?: "修改压缩包失败")
+            }
+        }
+    }
+
+    fun addFilesFromUris(uris: List<Uri>) {
+        val file = localFile
+        if (file == null) {
+            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再修改") }
+            return
+        }
+        if (busyText != null) return
+        busyText = "正在添加文件…"
+        val prefix = currentPath
+        scope.launch {
+            val addDir = File(context.cacheDir, "archive-add/${UUID.randomUUID()}").apply { mkdirs() }
+            var failure: String? = null
+            val ops = JSONArray()
+            var prepared = 0
+            withContext(Dispatchers.IO) {
+                val resolver = context.contentResolver
+                val seen = mutableSetOf<String>()
+                for ((index, uri) in uris.withIndex()) {
+                    val display = queryDisplayName(context, uri)
+                        ?: uri.lastPathSegment?.substringAfterLast('/')
+                        ?: "文件-${index + 1}"
+                    val safe = FileNames.safeReceiveName(display, "文件-${index + 1}")
+                    if (!seen.add(safe)) {
+                        failure = "选中的文件里有同名项「$safe」，请分批添加或先改名"
+                        break
+                    }
+                    val temp = File(addDir, "item-$index.bin")
+                    val copied = runCatching {
+                        val input = resolver.openInputStream(uri) ?: error("无法读取所选文件")
+                        input.use { src -> temp.outputStream().use { dst -> src.copyTo(dst) } }
+                    }
+                    if (copied.isFailure) {
+                        failure = "读取「$safe」失败：${copied.exceptionOrNull()?.message ?: "未知错误"}"
+                        break
+                    }
+                    ops.put(
+                        JSONObject()
+                            .put("op", "add")
+                            .put("from", temp.absolutePath)
+                            .put("to", prefix + safe)
+                            .put("clash", "fail"),
+                    )
+                    prepared++
+                }
+            }
+            if (failure != null || prepared == 0) {
+                addDir.deleteRecursively()
+                busyText = null
+                snackbar.showSnackbar(failure ?: "没有选择文件")
+                return@launch
+            }
+            val result = withContext(Dispatchers.IO) {
+                ArkeNative.archiveChange(file.absolutePath, ops.toString(), password)
+            }
+            addDir.deleteRecursively()
+            busyText = null
+            if (result.ok) {
+                snackbar.showSnackbar("已添加 ${result.files} 个文件")
+                loadListing(password)
+            } else if (result.errorCode == "encrypted" || result.errorCode == "wrong_password") {
+                promptPassword(
+                    if (result.errorCode == "wrong_password") "密码不正确，请重试" else result.error,
+                    "",
+                ) { next ->
+                    password = next
+                    addFilesFromUris(uris)
+                }
+            } else {
+                snackbar.showSnackbar(result.error ?: "添加文件失败")
+            }
+        }
+    }
+
+    val addFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (!uris.isNullOrEmpty()) addFilesFromUris(uris) }
 
     // 内嵌预览（压缩包内的文件取到缓存后交给预览页）
     previewEntry?.let { inner ->
@@ -162,57 +403,16 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
         return true
     }
 
-    fun openChild(child: ArchiveChild) {
-        if (child.isDir) {
-            currentPath = child.path.trimEnd('/') + "/"
-            return
-        }
-        if (localFile == null) {
-            scope.launch { snackbar.showSnackbar("SAF 压缩包暂不支持直接预览内部文件，请先解压或复制到本机目录") }
-            return
-        }
-        if (child.size > MAX_INNER_PREVIEW_BYTES) {
-            val size = Formatter.formatShortFileSize(context, child.size)
-            scope.launch { snackbar.showSnackbar("「${child.name}」太大（$size），请先解压后再打开") }
-            return
-        }
-        scope.launch {
-            innerBusy = child.name
-            val dir = File(context.cacheDir, "archive-preview/${UUID.randomUUID()}").apply { mkdirs() }
-            val result = withContext(Dispatchers.IO) {
-                ArkeNative.archiveExtractOne(localFile.absolutePath, child.path, dir.absolutePath)
-            }
-            innerBusy = null
-            val filePath = result.file
-            if (!result.ok || filePath == null) {
-                dir.deleteRecursively()
-                snackbar.showSnackbar("无法打开「${child.name}」：${result.error ?: "未知错误"}")
-            } else {
-                tempDir?.deleteRecursively()
-                tempDir = dir
-                previewEntry = Entry(LocalNode(File(filePath)))
-            }
-        }
-    }
-
-    fun startExtract() {
-        if (localFile == null) {
-            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再解压") }
-            return
-        }
-        if (entry.node.parent() == null) {
-            scope.launch { snackbar.showSnackbar("找不到压缩包所在文件夹") }
-            return
-        }
-        TaskManager.get(context).submit(TaskOperations.extract(entry))
-        scope.launch { snackbar.showSnackbar("已开始解压，进度见通知或「任务」") }
-    }
-
     BackHandler { if (!goUp()) onClose() }
 
     val currentListing = listing
+    val editable = localFile != null && currentListing?.changeable == true
     val children = remember(currentListing, currentPath) {
-        if (currentListing != null && currentListing.ok) archiveChildren(currentListing, currentPath) else emptyList()
+        if (currentListing != null && currentListing.ok) {
+            archiveChildren(currentListing.items, currentPath)
+        } else {
+            emptyList()
+        }
     }
     val subtitle = when {
         currentPath.isNotEmpty() -> "压缩包内：/${currentPath.trimEnd('/')}"
@@ -221,6 +421,8 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
             append(" · ${currentListing.files} 个文件")
             if (currentListing.dirs > 0) append(" · ${currentListing.dirs} 个文件夹")
             append(" · 解压后约 ${Formatter.formatShortFileSize(context, currentListing.size)}")
+            if (currentListing.encrypted) append(" · 已加密")
+            if (editable) append(" · 可编辑")
             if (!currentListing.complete) append("（条目未读全）")
         }
 
@@ -269,10 +471,63 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                 actions = {
                     ArkeTextButton(
                         text = "解压",
-                        onClick = { startExtract() },
-                        enabled = currentListing?.ok == true && localFile != null,
-                        modifier = Modifier.padding(end = 6.dp),
+                        onClick = { startExtract(null) },
+                        enabled = currentListing?.ok == true,
+                        modifier = Modifier.padding(end = 2.dp),
                     )
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arke_more),
+                                contentDescription = "更多",
+                                tint = c.ink,
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("解压到…") },
+                                enabled = currentListing?.ok == true && localFile != null,
+                                onClick = {
+                                    menuOpen = false
+                                    folderPicker = true
+                                },
+                            )
+                            if (editable) {
+                                DropdownMenuItem(
+                                    text = { Text("新建文件夹") },
+                                    onClick = {
+                                        menuOpen = false
+                                        newFolderDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("添加文件…") },
+                                    onClick = {
+                                        menuOpen = false
+                                        addFilePicker.launch(arrayOf("*/*"))
+                                    },
+                                )
+                            } else if (localFile != null && currentListing?.ok == true && currentListing.changeError != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = currentListing.changeError ?: "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    },
+                                    enabled = false,
+                                    onClick = {},
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("刷新") },
+                                onClick = {
+                                    menuOpen = false
+                                    scope.launch { loadListing(password) }
+                                },
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -312,6 +567,17 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = c.muted,
                     )
+                    if (currentListing?.errorCode == "encrypted" || currentListing?.errorCode == "wrong_password") {
+                        Spacer(Modifier.size(2.dp))
+                        ArkePrimaryButton(
+                            text = "输入密码",
+                            onClick = {
+                                promptPassword(currentListing?.error, "") { next ->
+                                    scope.launch { loadListing(next) }
+                                }
+                            },
+                        )
+                    }
                 }
 
                 children.isEmpty() -> Column(
@@ -332,6 +598,9 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                         style = MaterialTheme.typography.titleSmall,
                         color = c.ink,
                     )
+                    if (editable) {
+                        ArkeTextButton(text = "添加文件", onClick = { addFilePicker.launch(arrayOf("*/*")) })
+                    }
                 }
 
                 else -> Surface(
@@ -345,7 +614,22 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                     ) {
                         items(children, key = { it.path }) { child ->
-                            ArchiveChildRow(child = child, onClick = { openChild(child) })
+                            ArchiveChildRow(
+                                child = child,
+                                editable = editable,
+                                menuExpanded = rowMenuPath == child.path,
+                                onClick = { openChild(child) },
+                                onMenuOpen = { rowMenuPath = child.path },
+                                onMenuDismiss = { if (rowMenuPath == child.path) rowMenuPath = null },
+                                onRename = {
+                                    rowMenuPath = null
+                                    renameChild = child
+                                },
+                                onDelete = {
+                                    rowMenuPath = null
+                                    deleteChild = child
+                                },
+                            )
                         }
                         if (!currentListing.complete || currentListing.items.size >= ARCHIVE_MAX_ITEMS) {
                             item {
@@ -384,10 +668,133 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
         }
     }
 
+    busyText?.let { text ->
+        ArkeDialog(
+            onDismissRequest = {},
+            title = text,
+            buttons = {},
+        ) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = c.signal,
+                trackColor = c.wash,
+            )
+            Text(
+                text = "修改过程中会重写整个 zip，请稍候…",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
+            )
+        }
+    }
+
+    passwordDialog?.let { request ->
+        ArchivePasswordDialog(
+            message = request.message,
+            initial = request.initial,
+            onDismiss = { passwordDialog = null },
+            onConfirm = { text ->
+                passwordDialog = null
+                request.onConfirm(text)
+            },
+        )
+    }
+
+    if (newFolderDialog) {
+        ArchiveTextDialog(
+            title = "新建文件夹",
+            label = "文件夹名称",
+            initial = "",
+            confirmLabel = "新建",
+            onDismiss = { newFolderDialog = false },
+            onConfirm = { name ->
+                if (name.contains('/') || name.contains('\\') || name == "." || name == "..") {
+                    scope.launch { snackbar.showSnackbar("名称不能包含 / 或 \\，也不能是 . 或 ..") }
+                } else {
+                    newFolderDialog = false
+                    val path = currentPath + name
+                    val ops = JSONArray()
+                        .put(JSONObject().put("op", "mkdir").put("path", path))
+                        .toString()
+                    runChange(ops, "已新建文件夹「$name」")
+                }
+            },
+        )
+    }
+
+    renameChild?.let { child ->
+        ArchiveTextDialog(
+            title = "重命名",
+            label = "新名称",
+            initial = child.name,
+            confirmLabel = "重命名",
+            onDismiss = { renameChild = null },
+            onConfirm = { newName ->
+                if (newName.contains('/') || newName.contains('\\') || newName == "." || newName == "..") {
+                    scope.launch { snackbar.showSnackbar("名称不能包含 / 或 \\，也不能是 . 或 ..") }
+                } else {
+                    renameChild = null
+                    val parentPrefix = child.path.substringBeforeLast('/', "")
+                        .let { if (it.isEmpty()) "" else "$it/" }
+                    val to = parentPrefix + newName
+                    if (to != child.path) {
+                        val ops = JSONArray()
+                            .put(
+                                JSONObject()
+                                    .put("op", "move")
+                                    .put("from", child.path)
+                                    .put("to", to)
+                                    .put("clash", "fail"),
+                            )
+                            .toString()
+                        runChange(ops, "已重命名为「$newName」")
+                    }
+                }
+            },
+        )
+    }
+
+    deleteChild?.let { child ->
+        ArchiveConfirmDialog(
+            title = "删除「${child.name}」",
+            message = if (child.isDir) {
+                "会删除这个文件夹及其中的全部内容，删除后无法恢复。"
+            } else {
+                "会从压缩包里删除这个文件，删除后无法恢复。"
+            },
+            confirmLabel = "删除",
+            danger = true,
+            onDismiss = { deleteChild = null },
+            onConfirm = {
+                deleteChild = null
+                val ops = JSONArray()
+                    .put(JSONObject().put("op", "delete").put("path", child.path))
+                    .toString()
+                runChange(ops, "已删除「${child.name}」")
+            },
+        )
+    }
+
+    if (folderPicker) {
+        ArchiveFolderPickerDialog(
+            initialDir = localFile?.parentFile ?: File("/storage/emulated/0"),
+            archiveDir = localFile?.parentFile,
+            onDismiss = { folderPicker = false },
+            onPick = { dir -> startExtract(LocalNode(dir)) },
+        )
+    }
 }
 
 @Composable
-private fun ArchiveChildRow(child: ArchiveChild, onClick: () -> Unit) {
+private fun ArchiveChildRow(
+    child: ArchiveChild,
+    editable: Boolean,
+    menuExpanded: Boolean,
+    onClick: () -> Unit,
+    onMenuOpen: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val context = LocalContext.current
     val c = Arke.colors
     Row(
@@ -395,7 +802,7 @@ private fun ArchiveChildRow(child: ArchiveChild, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 6.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -421,6 +828,22 @@ private fun ArchiveChildRow(child: ArchiveChild, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
+        }
+        if (editable) {
+            Box {
+                IconButton(onClick = onMenuOpen, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_more),
+                        contentDescription = "更多操作",
+                        tint = c.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
+                    DropdownMenuItem(text = { Text("重命名") }, onClick = onRename)
+                    DropdownMenuItem(text = { Text("删除") }, onClick = onDelete)
+                }
+            }
         }
     }
 }

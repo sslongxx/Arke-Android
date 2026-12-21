@@ -76,7 +76,15 @@ version = "0.3.0"
 dependencies = [
  "arke-core",
  "arke-formats",
+ "bzip2",
  "jni",
+ "lzma-rust2 0.26.1",
+ "memmap2",
+ "rar-codec",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "tar",
  "zip",
 ]
 
@@ -1305,6 +1313,12 @@ name = "rangemap"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29c02dfcabcb2d496f41c9cdf9d5a33e115455225c68012e1a98f589e04dbffd"
+
+[[package]]
+name = "rar-codec"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59dff77679bbbad626588d9dec2ced274a6ea0897b382c97e9db444bbd01baf6"
 
 [[package]]
 name = "rayon"

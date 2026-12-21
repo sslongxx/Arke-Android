@@ -15,7 +15,16 @@ crate-type = ["cdylib", "rlib"]
 arke-formats.workspace = true
 arke-core.workspace = true
 jni.workspace = true
+# 压缩包：tar.xz / tar.bz2 / tar.zst 的纯 Rust 解码器，RAR4/RAR5 纯 Rust 解码器（Apache-2.0）
+bzip2 = "0.6"
+lzma-rust2 = "0.26"
+ruzstd = "0.9"
+rar-codec = "0.7"
+tar = "0.4"
+memmap2 = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [dev-dependencies]
-# 只在测试里构造最小 docx / zip 样例
-zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# 只在测试里构造最小 zip / tar 样例
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "aes-crypto"] }
