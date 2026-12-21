@@ -1,9 +1,5 @@
 package com.arke.android.core.files
 
-import com.arke.android.core.storage.*
-import com.arke.android.core.prefs.*
-import com.arke.android.core.media.*
-
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -38,5 +34,53 @@ class FileNamesTest {
     fun blankStemFallsBackToDefault() {
         assertEquals("解压结果", FileNames.archiveFolderName(".zip"))
         assertEquals("解压结果", FileNames.archiveFolderName("...rar"))
+    }
+
+    @Test
+    fun shortcutLabelCollapsesWhitespaceAndTruncates() {
+        assertEquals("下载", FileNames.shortcutLabel("  下载  "))
+        assertEquals("a b", FileNames.shortcutLabel("a\n\tb"))
+        assertEquals("文件夹", FileNames.shortcutLabel("   "))
+        val long = FileNames.shortcutLabel("123456789012345678901234567890")
+        assertEquals("12345678901234567890123…", long)
+        assertEquals(24, long.length)
+    }
+
+    @Test
+    fun shortcutLabelTruncatesByCodePoint() {
+        // 不拆断 emoji 的代理对
+        val label = FileNames.shortcutLabel("😀".repeat(30), maxLength = 5)
+        assertEquals("😀😀😀😀…", label)
+    }
+
+    @Test
+    fun safeReceiveNameKeepsOnlyLastPathSegment() {
+        assertEquals("report.pdf", FileNames.safeReceiveName("report.pdf", "fallback"))
+        assertEquals("passwd", FileNames.safeReceiveName("../etc/passwd", "fallback"))
+        assertEquals("a.txt", FileNames.safeReceiveName("C:\\temp\\a.txt", "fallback"))
+        assertEquals("badname", FileNames.safeReceiveName("\u0000bad\nname", "fallback"))
+    }
+
+    @Test
+    fun safeReceiveNameFallsBackForEmptyOrDotNames() {
+        assertEquals("fallback", FileNames.safeReceiveName(null, "fallback"))
+        assertEquals("fallback", FileNames.safeReceiveName("   ", "fallback"))
+        assertEquals("fallback", FileNames.safeReceiveName(".", "fallback"))
+        assertEquals("fallback", FileNames.safeReceiveName("..", "fallback"))
+    }
+
+    @Test
+    fun appendExtensionOnlyWhenMissing() {
+        assertEquals("photo.jpg", FileNames.appendExtension("photo", "jpg"))
+        assertEquals("photo.jpg", FileNames.appendExtension("photo", ".JPG"))
+        assertEquals("photo.jpg", FileNames.appendExtension("photo.jpg", "png"))
+        assertEquals("v1.2", FileNames.appendExtension("v1.2", "pdf"))
+        assertEquals("README", FileNames.appendExtension("README", null))
+        assertEquals("README", FileNames.appendExtension("README", " "))
+    }
+
+    @Test
+    fun sharedTextFileNameUsesStamp() {
+        assertEquals("分享文本-20261221-212959.txt", FileNames.sharedTextFileName("20261221-212959"))
     }
 }

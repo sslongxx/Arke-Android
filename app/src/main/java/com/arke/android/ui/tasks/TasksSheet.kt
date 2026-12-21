@@ -285,6 +285,7 @@ private fun iconFor(kind: TaskKind): Int = when (kind) {
     TaskKind.MOVE -> R.drawable.ic_arke_cut
     TaskKind.TRASH -> R.drawable.ic_arke_trash
     TaskKind.COMPRESS, TaskKind.EXTRACT -> R.drawable.ic_arke_zip
+    TaskKind.RECEIVE -> R.drawable.ic_arke_folder_plus
 }
 
 private fun tintFor(status: TaskStatus, c: ArkeColors): androidx.compose.ui.graphics.Color = when (status) {

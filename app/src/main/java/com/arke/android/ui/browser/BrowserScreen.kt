@@ -492,6 +492,14 @@ fun BrowserScreen(
                                                 viewModel.addBookmarkCurrent(activePaneId)
                                             },
                                         )
+                                        DropdownMenuItem(
+                                            text = { Text("固定当前文件夹到桌面") },
+                                            leadingIcon = { Icon(painterResource(R.drawable.ic_arke_shortcut), contentDescription = null, tint = c.ink) },
+                                            onClick = {
+                                                menuOpen = false
+                                                viewModel.pinCurrentFolderToDesktop()
+                                            },
+                                        )
                                     }
                                     DropdownMenuItem(
                                         text = { Text("双栏模式") },

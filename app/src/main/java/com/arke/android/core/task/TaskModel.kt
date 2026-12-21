@@ -12,6 +12,7 @@ enum class TaskKind(val label: String) {
     TRASH("移到回收站"),
     COMPRESS("压缩"),
     EXTRACT("解压"),
+    RECEIVE("接收"),
 }
 
 enum class TaskStatus {

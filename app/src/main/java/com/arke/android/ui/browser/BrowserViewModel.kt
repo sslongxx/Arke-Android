@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arke.android.core.storage.AllFilesAccess
@@ -11,6 +12,12 @@ import com.arke.android.core.prefs.AppSettings
 import com.arke.android.core.storage.ConflictDecision
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.files.FileInspect
+import com.arke.android.core.files.FileKind
+import com.arke.android.core.files.FileNames
+import com.arke.android.core.files.fileKindOf
+import com.arke.android.core.intent.FolderShortcut
+import com.arke.android.core.intent.ReceiveStore
+import com.arke.android.core.intent.SystemRequest
 import com.arke.android.core.prefs.FolderPrefsStore
 import com.arke.android.core.storage.LocalNode
 import com.arke.android.core.storage.NodeIo
@@ -19,6 +26,7 @@ import com.arke.android.core.storage.Place
 import com.arke.android.core.prefs.PlaceRef
 import com.arke.android.core.prefs.PlacesStore
 import com.arke.android.core.files.RenamePlan
+import com.arke.android.core.storage.SafNode
 import com.arke.android.core.files.SortColumn
 import com.arke.android.core.files.SortOrder
 import com.arke.android.core.storage.StorageNode
@@ -30,6 +38,7 @@ import com.arke.android.core.files.filterEntries
 import com.arke.android.core.task.TaskFinished
 import com.arke.android.core.task.TaskKind
 import com.arke.android.core.task.TaskManager
+import com.arke.android.core.task.TaskOperations
 import com.arke.android.core.task.TaskResult
 import com.arke.android.core.task.TaskSpec
 import com.arke.android.core.task.TaskStatus
@@ -40,11 +49,13 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -137,6 +148,12 @@ data class BrowserUiState(
     val searchHistory: List<String> = emptyList(),
 )
 
+/** 系统入口（外部分享、用 Arke 打开、桌面快捷方式）触发的界面动作，由根界面消费。 */
+sealed interface SystemUiEvent {
+    data class ShowFolder(val path: String) : SystemUiEvent
+    data class ShowPreview(val entry: Entry) : SystemUiEvent
+}
+
 /** 一个栏的运行时：位置栈、状态流与各类后台任务。 */
 private class PaneRuntime(val id: Int) {
     val backStack = ArrayDeque<Place>()
@@ -175,6 +192,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     @Volatile
     private var lastUndo: UndoOp? = null
     private val taskManager = TaskManager.get(application.applicationContext)
+    /** 系统入口的界面事件：Channel 会缓存到根界面开始收集为止（冷启动时 Intent 先于组合到达）。 */
+    private val _systemEvents = Channel<SystemUiEvent>(Channel.BUFFERED)
+    val systemEvents = _systemEvents.receiveAsFlow()
     /** 原生递归搜索是全进程共享的，记住当前哪个栏在用。 */
     @Volatile
     private var nativeSearchPane: Int? = null
@@ -1564,6 +1584,126 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun describeLocation(entry: Entry): String = when (val node = entry.node) {
         is LocalNode -> repo.displayLocation(node.file.absolutePath)
         else -> node.locationLabel
+    }
+
+    // ───────────── 系统入口（分享接收 / 用 Arke 打开 / 固定到桌面） ─────────────
+
+    /** 处理从外部应用或桌面快捷方式进入 Arke 的请求。 */
+    fun handleSystemRequest(request: SystemRequest) {
+        when (request) {
+            is SystemRequest.OpenFolder -> viewModelScope.launch { openFolderPath(request.path) }
+            is SystemRequest.OpenUri -> viewModelScope.launch { openExternalUri(request.uri) }
+            is SystemRequest.Receive -> receiveShared(request.uris, request.text)
+        }
+    }
+
+    /** 把当前文件夹固定为桌面快捷方式（仅本机文件夹，授权文件夹暂不支持）。 */
+    fun pinCurrentFolderToDesktop() {
+        val place = currentFolder()
+        if (place == null) {
+            postMessage("请先进入一个文件夹")
+            return
+        }
+        val node = place.node as? LocalNode
+        if (node == null) {
+            postMessage("授权文件夹暂不支持固定到桌面，只能固定本机文件夹")
+            return
+        }
+        val label = place.displayName
+        val ok = FolderShortcut.requestPin(getApplication(), node.file, label)
+        postMessage(
+            if (ok) "已请求创建「${FileNames.shortcutLabel(label)}」的桌面快捷方式，请在桌面确认"
+            else "当前桌面不支持固定快捷方式",
+        )
+    }
+
+    private fun postMessage(text: String) {
+        _state.update { it.copy(message = text, canUndo = false) }
+    }
+
+    private suspend fun openFolderPath(path: String) {
+        val error = jumpToPath(activePaneId(), path)
+        if (error == null) {
+            _systemEvents.trySend(SystemUiEvent.ShowFolder(path))
+        } else {
+            postMessage(error)
+        }
+    }
+
+    private fun receiveShared(uris: List<Uri>, text: String?) {
+        val app = getApplication<Application>()
+        val target = ReceiveStore.resolve(app)
+        val what = if (uris.isEmpty()) "文本" else "${uris.size} 个文件"
+        taskManager.submit(TaskOperations.receive(app, target, uris, text))
+        postMessage("正在接收${what}到「${target.label}」，进度见通知或「任务」")
+    }
+
+    private suspend fun openExternalUri(uri: Uri) {
+        val app = getApplication<Application>()
+        when (uri.scheme?.lowercase()) {
+            "file" -> openLocalFile(uri.path)
+            "content" -> openContentUri(app, uri)
+            else -> postMessage("不支持的文件地址：$uri")
+        }
+    }
+
+    /** `file://` 路径：目录直接跳转；能预览的文件直接预览；其他类型定位到所在文件夹。 */
+    private suspend fun openLocalFile(path: String?) {
+        val file = path?.let { File(it) }
+        if (file == null || !file.exists()) {
+            postMessage("找不到要打开的文件")
+            return
+        }
+        if (file.isDirectory) {
+            openFolderPath(file.absolutePath)
+            return
+        }
+        if (fileKindOf(file.name) == FileKind.UNKNOWN) {
+            val parent = file.parentFile
+            if (parent != null && parent.isDirectory) {
+                val error = jumpToPath(activePaneId(), parent.absolutePath)
+                if (error == null) {
+                    _systemEvents.trySend(SystemUiEvent.ShowFolder(parent.absolutePath))
+                    postMessage("已定位到「${file.name}」所在文件夹（暂不支持预览此类型）")
+                } else {
+                    postMessage(error)
+                }
+            } else {
+                postMessage("暂不支持预览此类型：${file.name}")
+            }
+            return
+        }
+        if (!file.canRead() && !AllFilesAccess.isGranted(getApplication())) {
+            postMessage("没有读取权限，请先授予「所有文件访问」")
+            return
+        }
+        _systemEvents.trySend(SystemUiEvent.ShowPreview(Entry(LocalNode(file))))
+    }
+
+    /**
+     * `content://` 外部文件：能预览的类型直接用单文件 SAF 节点打开（只读流，不复制）；
+     * 不能预览的类型交给任务中心保存到接收目录，之后可在 Arke 里再用其他应用打开。
+     */
+    private suspend fun openContentUri(app: Application, uri: Uri) {
+        val meta = ReceiveStore.query(app, uri)
+        if (meta.isDirectory) {
+            postMessage("暂不支持直接打开外部文件夹")
+            return
+        }
+        val displayName = meta.name?.takeIf { it.isNotBlank() } ?: "外部文件"
+        if (fileKindOf(displayName) == FileKind.UNKNOWN) {
+            val target = ReceiveStore.resolve(app)
+            taskManager.submit(TaskOperations.receive(app, target, listOf(uri), null))
+            postMessage("暂不支持预览此类型，正在保存到「${target.label}」")
+            return
+        }
+        val doc = runCatching { DocumentFile.fromSingleUri(app, uri) }.getOrNull()
+        if (doc == null || !doc.exists()) {
+            postMessage("无法读取要打开的文件")
+            return
+        }
+        val node = SafNode(app, doc, uri, emptyList())
+        _systemEvents.trySend(SystemUiEvent.ShowPreview(Entry(node, name = displayName)))
     }
 
     private companion object {

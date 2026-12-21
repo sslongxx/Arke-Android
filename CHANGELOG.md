@@ -3,6 +3,35 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.10.1] — 2026-12-21
+
+「安卓底座」第二步：接入 Android 系统入口（分享、打开方式、桌面快捷方式），并整理项目结构。
+
+### 新增
+- **分享给 Arke**（`ACTION_SEND` / `ACTION_SEND_MULTIPLE`）：其他应用分享文件或纯文本时可选 Arke。
+  接收走任务中心（新任务类型 `TaskKind.RECEIVE`「接收」），可在通知里看进度与取消；
+  有「所有文件访问」时保存到 `下载/Arke`，否则退回应用专属目录 `Android/data/com.arke.android/files/Arke`（无需权限）；
+  重名自动加序号，纯文本存为 `分享文本-yyyyMMdd-HHmmss.txt`，取消时未写完的半成品会删掉。
+- **设为打开方式**（`ACTION_VIEW` `content://` / `file://`）：系统文件管理器或其他应用的「打开方式」里可选 Arke。
+  可预览的类型直接打开预览（`content://` 用单文件 SAF 节点只读打开，不落盘复制）；暂不支持的类型，
+  `content://` 保存到接收目录，`file://` 定位到所在文件夹。
+- **固定文件夹到桌面**（`FolderShortcut`）：更多菜单「固定当前文件夹到桌面」，用 `ShortcutManagerCompat` 请求固定；
+  快捷方式通过自定义 action + `arke://folder?path=…` 启动主界面直接进入该目录。
+- **结构整理**：`core/` 按 `storage/`、`files/`、`prefs/`、`media/`、`task/`、`intent/` 分包；
+  `BrowserScreen.kt` 拆为 `BrowserScreen.kt`（主屏）、`EntryViews.kt`（列表/网格/照片条目）、
+  `SelectionBar.kt`（选择栏与剪贴板栏）、`BrowserDialogs.kt`（重命名/忙碌/关于/空态/错误态）。
+- 单元测试增至 27 项（新增快捷方式标题截断、接收文件名清洗、扩展名补全、分享文本命名）。
+
+### 变更
+- `MainActivity` 改为 `singleTask` 并用 Activity 作用域的 `BrowserViewModel`，统一消费通知、快捷方式、
+  分享与打开方式 Intent；消费后清掉 `action` / `data`，避免 Activity 重建时重复触发。
+- 清单为 `MainActivity` 新增 `VIEW`（`content` / `file`，`*/*`）、`SEND`、`SEND_MULTIPLE` 意图过滤器。
+
+### 说明
+- 仅本机文件夹可固定到桌面（SAF 授权文件夹不支持）；是否直接固定还是弹确认框取决于桌面（launcher）。
+- 「用 Arke 打开」只直接预览内置支持的类型；不支持的类型按上文保存或定位，不会崩溃或静默失败。
+- 仅完成编译、打包与单元测试校验，**尚未真机走验**。
+
 ## [0.10.0] — 2026-12-21
 
 「安卓底座」第一步：把耗时的文件操作从界面生命周期中解放出来，加入应用级任务中心与前台服务。
@@ -201,6 +230,7 @@
 
 ---
 
+[0.10.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.1
 [0.10.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.0
 [0.9.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.1
 [0.9.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.0

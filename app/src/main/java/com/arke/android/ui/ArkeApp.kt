@@ -21,6 +21,7 @@ import com.arke.android.core.task.TaskStatus
 import com.arke.android.ui.browser.BrowserScreen
 import com.arke.android.ui.browser.BrowserViewModel
 import com.arke.android.ui.browser.ConflictDialog
+import com.arke.android.ui.browser.SystemUiEvent
 import com.arke.android.ui.preview.PreviewScreen
 import com.arke.android.ui.settings.SettingsScreen
 import com.arke.android.ui.tasks.TasksSheet
@@ -55,6 +56,19 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
 
     LaunchedEffect(panelRequest) {
         if (panelRequest > 0) showTasks = true
+    }
+
+    // 外部分享 / 用 Arke 打开 / 桌面快捷方式：收起别的页面，切到浏览器或预览。
+    LaunchedEffect(viewModel) {
+        viewModel.systemEvents.collect { event ->
+            showTrash = false
+            showSettings = false
+            showTasks = false
+            when (event) {
+                is SystemUiEvent.ShowFolder -> previewEntry = null
+                is SystemUiEvent.ShowPreview -> previewEntry = event.entry
+            }
+        }
     }
 
     ArkeTheme(mode = mode, accentId = accentId) {

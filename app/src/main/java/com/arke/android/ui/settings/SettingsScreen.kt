@@ -281,7 +281,7 @@ fun SettingsScreen(
                     ) {
                         ArkeCardHeading("关于")
                         Text(
-                            text = "Arke Android 0.10.0",
+                            text = "Arke Android 0.10.1",
                             style = MaterialTheme.typography.bodyLarge,
                             color = c.ink,
                         )
