@@ -24,6 +24,7 @@ import com.arke.android.ui.browser.BrowserScreen
 import com.arke.android.ui.browser.BrowserViewModel
 import com.arke.android.ui.browser.ConflictDialog
 import com.arke.android.ui.browser.SystemUiEvent
+import com.arke.android.ui.editor.EditorScreen
 import com.arke.android.ui.preview.PreviewScreen
 import com.arke.android.ui.settings.SettingsScreen
 import com.arke.android.ui.tasks.TasksSheet
@@ -52,6 +53,7 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
     }
     var accentId by remember { mutableStateOf(ArkeAccent.byId(settings.accent).id) }
     var previewEntry by remember { mutableStateOf<Entry?>(null) }
+    var editorEntry by remember { mutableStateOf<Entry?>(null) }
     var showTrash by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showTasks by remember { mutableStateOf(false) }
@@ -70,12 +72,14 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                     showSettings = false
                     showTasks = false
                     previewEntry = null
+                    editorEntry = null
                 }
 
                 is SystemUiEvent.ShowPreview -> {
                     showTrash = false
                     showSettings = false
                     showTasks = false
+                    editorEntry = null
                     previewEntry = event.entry
                 }
 
@@ -83,6 +87,10 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                     val node = previewEntry?.node as? LocalNode
                     if (node != null && isPathUnder(node.file.absolutePath, event.rootPath)) {
                         previewEntry = null
+                    }
+                    val editing = editorEntry?.node as? LocalNode
+                    if (editing != null && isPathUnder(editing.file.absolutePath, event.rootPath)) {
+                        editorEntry = null
                     }
                 }
 
@@ -92,6 +100,10 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                     val home = java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "Arke").absolutePath
                     if (node != null && !isPathUnder(node.file.absolutePath, home)) {
                         previewEntry = null
+                    }
+                    val editing = editorEntry?.node as? LocalNode
+                    if (editing != null && !isPathUnder(editing.file.absolutePath, home)) {
+                        editorEntry = null
                     }
                 }
             }
@@ -106,7 +118,18 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                 .background(c.ground),
         ) {
             val entry = previewEntry
+            val editing = editorEntry
             when {
+                editing != null -> {
+                    EditorScreen(
+                        entry = editing,
+                        onClose = {
+                            editorEntry = null
+                            viewModel.refreshActiveTab()
+                        },
+                    )
+                }
+
                 entry != null -> {
                     BackHandler { previewEntry = null }
                     PreviewScreen(
@@ -114,6 +137,10 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                         onClose = {
                             previewEntry = null
                             viewModel.refreshActiveTab()
+                        },
+                        onEdit = {
+                            previewEntry = null
+                            editorEntry = it
                         },
                     )
                 }

@@ -174,13 +174,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.10.3（毛坯 · 存储与生命周期）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.11.0（毛坯 · 文本 / 代码编辑）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.11.0：文本 / 代码编辑——文本、Markdown、配置与常见源码文件可在预览页点「编辑」进入编辑器；就地保存（本机原子替换、SAF 覆盖写入、只读提示）；自动识别 UTF-8 / UTF-8 BOM / UTF-16 LE·BE（含无 BOM）/ GB18030，并可在顶栏切换保存编码；左侧行号、等宽字体与随主题变化的语法高亮（复用 arke-formats::highlight）、光标行列、已修改标记与未保存返回确认；超过 4 MB 或二进制文件给出说明；文本 / 代码预览改为保留换行并按语言高亮。\n" +
                 "0.10.3：存储与生命周期——「所有文件访问」权限被收回时自动退出受保护卷并清理失效的剪贴板与预览；标签页、路径、选中项、双栏与隐藏文件开关在应用被系统回收后自动恢复；全盘索引交给 WorkManager 后台维护；照片网格在横屏 / 折叠屏 / 平板上自适应列数。\n" +
                 "0.10.2：SD 卡 / U 盘热插拔——插入时提示并自动出现在「存储位置」页；正在浏览该卷时被拔出会自动退回上一位置，正在预览该卷上的文件会关闭预览；已授权时按新卷列表重启全盘索引。\n" +
                 "0.10.1：系统集成——其他应用可把文件/文本「分享」给 Arke（保存到 下载/Arke，走任务中心）；在系统「打开方式」里可选 Arke 打开文件（可预览的类型直接预览，其余保存或定位）；长按菜单可把当前文件夹固定成桌面快捷方式。\n" +
@@ -194,7 +195,7 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
                     "压缩包：逐层浏览目录、点内部文件先取到缓存直接预览、一键解压到同名文件夹；多选后「压缩」可打成 zip。\n" +
                     "其他预览：RAW 内嵌 JPEG 与拍摄信息；SVG 预览；Markdown/文本、Office、EPUB、图片(含缩略图/EXIF)、PDF、音视频。\n" +
                     "PDF 阅读：设置里可选「轻阅版」或「Arke 原生」；轻阅版移植自 sslongxx/qingyue（MIT）。\n" +
-                    "加密压缩包输入密码、网络位置、索引覆盖 SAF 目录、文本编辑还没开始。",
+                    "撤销重做与查找替换、加密压缩包输入密码、网络位置、索引覆盖 SAF 目录还没开始。",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.ink,
             )

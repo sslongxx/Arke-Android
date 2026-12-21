@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use arke_formats::highlight::Token;
+use arke_formats::highlight::{self, Token, lang_for};
 use arke_formats::markdown::{self, Align, Block, Inline, Item};
 use arke_formats::text::decode_text;
 
@@ -34,6 +34,44 @@ pub fn markdown_to_html(name: &str, bytes: &[u8]) -> String {
         ),
     };
     page(name, encoding, &body)
+}
+
+/// 代码 / 纯文本预览时的最高亮字节数：再长的文本直接转义输出，避免高亮拖慢预览。
+const MAX_HIGHLIGHT_BYTES: usize = 256 * 1024;
+
+/// 纯文本 / 代码预览：保留换行，按扩展名做高亮；不认识的语言只做转义。
+#[must_use]
+pub fn code_to_html(name: &str, bytes: &[u8]) -> String {
+    let (body, encoding) = match decode_text(bytes, &legacy_decode) {
+        Some((text, encoding)) => {
+            let ext = name.rsplit_once('.').map_or(name, |(_, ext)| ext);
+            let html = match lang_for(ext) {
+                Some(lang) if text.len() <= MAX_HIGHLIGHT_BYTES => {
+                    let marks = highlight::highlight(&text, lang);
+                    format!("<pre><code>{}</code></pre>", code_html(&text, &marks))
+                }
+                _ => format!("<pre><code>{}</code></pre>", esc(&text)),
+            };
+            (html, Some(encoding.label()))
+        }
+        None => (
+            "<div class=\"notice\">这个文件看起来是二进制内容，当前毛坯版只预览文本。</div>"
+                .to_owned(),
+            None,
+        ),
+    };
+    page(name, encoding, &body)
+}
+
+/// 文本预览入口：Markdown 走块解析渲染，其余文本 / 代码按原样保留换行并高亮。
+#[must_use]
+pub fn text_to_html(name: &str, bytes: &[u8]) -> String {
+    let ext = name.rsplit_once('.').map_or("", |(_, ext)| ext).to_ascii_lowercase();
+    if ext == "md" || ext == "markdown" {
+        markdown_to_html(name, bytes)
+    } else {
+        code_to_html(name, bytes)
+    }
 }
 
 /// 预览失败时给 WebView 的最小错误页。
@@ -343,6 +381,24 @@ mod tests {
         assert!(html.contains("<blockquote>"));
         assert!(html.contains("<hr>"));
         assert!(html.contains("UTF-8 · Arke Android 毛坯"));
+    }
+
+    #[test]
+    fn renders_code_preview_with_line_breaks() {
+        let html = text_to_html("main.rs", b"fn main() {\n    let x = 1;\n}");
+        assert!(html.contains("<pre><code>"), "{html}");
+        assert!(html.contains("<span class=\"tok-keyword\">fn</span>"), "{html}");
+        assert!(html.contains("\n    "), "换行需要保留");
+        // Markdown 仍然走块解析
+        let md = text_to_html("notes.md", "# 标题\n\n正文".as_bytes());
+        assert!(md.contains("<h1>标题</h1>"));
+    }
+
+    #[test]
+    fn escapes_code_and_handles_unknown_language() {
+        let html = text_to_html("x.txt", b"a < b & c\nsecond line");
+        assert!(html.contains("a &lt; b &amp; c\nsecond line"), "{html}");
+        assert!(!html.contains("<span"));
     }
 
     #[test]

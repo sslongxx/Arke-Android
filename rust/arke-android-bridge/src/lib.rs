@@ -7,6 +7,7 @@
 
 mod archive;
 mod catalog;
+mod editor;
 mod formats;
 mod index;
 mod preview;
@@ -110,7 +111,8 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeVersi
 
 /// `ArkeNative.nativePreviewMarkdown(name: String, bytes: ByteArray): String`
 ///
-/// 返回一整页 HTML（含样式），直接交给 WebView 加载；任何失败都返回可读的错误页，不抛 Java 异常。
+/// 文本预览入口：Markdown 走块解析，其余代码 / 纯文本保留换行并高亮；返回一整页 HTML，
+/// 任何失败都返回可读的错误页，不抛 Java 异常。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePreviewMarkdown<'local>(
     mut env: JNIEnv<'local>,
@@ -130,11 +132,29 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePrevi
     };
 
     let html = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        preview::markdown_to_html(&name, &bytes)
+        preview::text_to_html(&name, &bytes)
     }))
     .unwrap_or_else(|_| preview::error_html("预览渲染时发生内部错误"));
 
     new_jstring(&mut env, html)
+}
+
+/// `ArkeNative.nativeHighlightTokens(name: String, text: String): IntArray`
+///
+/// 按扩展名选语言，把文本语法高亮结果返回成扁平的 `[start, end, kind, ...]`
+/// （UTF-16 下标；kind：0 注释 / 1 字符串 / 2 数字 / 3 关键字）。不支持的语言返回空数组。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeHighlightTokens<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    name: JString<'local>,
+    text: JString<'local>,
+) -> jintArray {
+    let name = string_from(&mut env, &name);
+    let text = string_or_empty(&mut env, &text);
+    let spans = std::panic::catch_unwind(AssertUnwindSafe(|| editor::highlight_spans(&name, &text)))
+        .unwrap_or_default();
+    new_int_array(&mut env, &spans)
 }
 
 /// `ArkeNative.nativePreviewOffice(name: String, bytes: ByteArray): String`

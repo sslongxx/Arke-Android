@@ -36,6 +36,17 @@ object ArkeNative {
             fallbackError("当前设备 ABI 未包含原生库")
         }
 
+    /**
+     * 语法高亮：按文件名选语言，返回扁平三元组 `[start, end, kind, ...]`（UTF-16 下标；
+     * kind：0 注释 / 1 字符串 / 2 数字 / 3 关键字）。不支持的语言或原生库不可用返回空数组。
+     */
+    fun highlightTokens(name: String, text: String): IntArray =
+        if (loaded && text.isNotEmpty()) {
+            runCatching { nativeHighlightTokens(name, text) }.getOrDefault(IntArray(0))
+        } else {
+            IntArray(0)
+        }
+
     /** 图片文件头 → 「尺寸：… / 相机：…」文本；读不到返回空串。 */
     fun photoInfo(head: ByteArray): String =
         if (loaded) {
@@ -371,6 +382,8 @@ object ArkeNative {
     private external fun nativeVersion(): String
 
     private external fun nativePreviewMarkdown(name: String, bytes: ByteArray): String
+
+    private external fun nativeHighlightTokens(name: String, text: String): IntArray
 
     private external fun nativePreviewOffice(name: String, bytes: ByteArray): String
 
