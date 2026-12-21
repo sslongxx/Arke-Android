@@ -52,12 +52,12 @@ This project is not affiliated with the upstream Arke project and is maintained 
 
 ### File operations
 
-- Create folders, create empty files, rename, batch rename (numbering or find-and-replace with live preview), copy, move, move to trash, share, open with another app, view properties (SHA-256 and folder statistics), and compress to zip.
+- Create folders, rename, batch rename (numbering or find-and-replace with live preview), copy, move, move to trash, share, open with another app, view properties (SHA-256 and folder statistics), and compress to zip.
 - The built-in trash supports restore, permanent deletion, and emptying. The most recent delete, rename, create, paste, or compress operation can be undone.
 - Copy, move, delete, compress, and extract run through an app-level serial task queue kept alive by a `dataSync` foreground service. Notifications show progress and offer cancellation, and the task panel lists running and recent tasks.
 - Name conflicts are resolved per item with Keep both, Replace, or Skip, and the choice can be applied to all remaining conflicts.
 - Before pasting across folders, the destination is checked against the source subtree to prevent moving a folder into itself.
-- Network locations support creating folders and empty files, renaming, permanent deletion, renaming within the same server, copying and moving across locations, compressing and uploading, and saving edited text. Remote deletions bypass the trash and require confirmation.
+- Network locations support creating folders, renaming, permanent deletion, renaming within the same server, copying and moving across locations, compressing and uploading, and saving edited text. Remote deletions bypass the trash and require confirmation.
 
 ### Text and code editing
 
@@ -98,7 +98,7 @@ This project is not affiliated with the upstream Arke project and is maintained 
 - Supports SFTP (password login), WebDAV (HTTPS / HTTP), and FTP. A connection stores a name, protocol, host, port, username, password, and starting folder.
 - Connections can be added, edited, and removed from "网络位置…" in the overflow menu; saved connections appear directly on the Storage page.
 - The host key fingerprint is confirmed on the first SFTP connection. If the fingerprint changes, a warning requires explicit confirmation. Trusted keys are stored in `files/remote/known_hosts`.
-- FTP and WebDAV over HTTP are unencrypted; the first connection requires a second confirmation. Unencrypted connections can also be allowed per connection.
+- FTP and WebDAV over HTTP are unencrypted; the first connection requires a second confirmation, after which the connection is not prompted again.
 - When "Remember password" is selected, the password is encrypted with an AES-256-GCM key in Android Keystore. Otherwise it is kept only for the current session.
 - The app accesses the network only when the user opens a network location. There is no background upload or other network activity.
 
@@ -267,6 +267,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 
 ### Tasks and system integration
 
+- Creating empty files is not exposed in the UI yet, although the underlying node interface supports it.
 - Tasks run serially. If the app is force-stopped or killed by the system, interrupted tasks are not resumed; the next launch only reports them.
 - A task waiting for a name-conflict answer blocks the queue until it receives one.
 - Volume monitoring only runs while the app process is alive. On Android 8–10, removable volumes are all labeled "可移除存储".
