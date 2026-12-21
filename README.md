@@ -361,5 +361,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 「轻阅版」PDF 阅读器移植并改写了 [sslongxx/qingyue](https://github.com/sslongxx/qingyue)（MIT）；
   其余第三方依赖与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+- 与 MT 管理器的能力对照、差距与排期见 [docs/mt-comparison.md](docs/mt-comparison.md)。
 
 本项目与 Koimsurai/Arke 官方无关，是社区的非官方 Android 移植尝试。
