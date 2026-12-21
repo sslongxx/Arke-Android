@@ -14,8 +14,8 @@ android {
         applicationId = "com.arke.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.9.1"
+        versionCode = 18
+        versionName = "0.10.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -46,6 +46,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -70,6 +74,8 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
 }
 
 // 可选：./gradlew :app:buildRust 重新交叉编译 Rust 桥接层。

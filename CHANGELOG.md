@@ -3,6 +3,33 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.10.0] — 2026-12-21
+
+「安卓底座」第一步：把耗时的文件操作从界面生命周期中解放出来，加入应用级任务中心与前台服务。
+
+### 新增
+- **任务中心**（`core/task/`）：复制、移动、移到回收站、压缩、解压统一进入串行队列，脱离 ViewModel / 页面作用域运行。
+- **前台服务与通知**（`TaskService`、`TaskNotifications`）：`dataSync` 前台服务保持进程存活，通知栏显示当前任务、
+  阶段/字节进度、排队数量与「取消」按钮；任务完成 / 失败 / 取消后发结果通知，点击回到应用并打开任务面板。
+  适配 Android 13+ 通知权限（首次发起任务时请求）与 Android 15+ `dataSync` 超时（`onTimeout` 取消任务并退出）。
+- **任务面板**（`ui/tasks/TasksSheet.kt`）：顶栏菜单「任务」入口 + 活动任务条；查看进行中 / 最近任务，取消、清除已完成；
+  处理等待确认的任务。
+- **同名冲突处理**：粘贴遇到同名项时任务挂起（`WAITING_CONFLICT`），冲突对话框提升到根界面（任何页面弹出），
+  同时发高优先级通知；回答后继续，可勾选后续沿用。
+- **中断提示**：未完成任务记录持久化到 `arke_tasks` 偏好；应用在任务完成前被关闭时，下次启动列出中断任务并提示。
+- **工程化**：GitHub Actions（`:app:testDebugUnitTest` + `:app:compileDebugKotlin` + `cargo test`）；
+  首批 Kotlin 单元测试 21 项（`FileNames`、`BatchRename`、`NodeIo`、`SortOrder`、任务模型）。
+
+### 变更
+- 复制 / 移动 / 删除 / 压缩不再显示模态进度弹窗，界面不阻塞；解压从压缩包页面移到任务中心，离开页面后继续执行。
+- `Clipboard` 增加 `id`，异步完成的任务只清理自己那一批剪贴板。
+- `RenameRule` 由 `sealed interface` 改为普通 `interface`，便于测试与后续扩展。
+- `UndoOp` 移到 `core/task/TaskModel.kt`，任务完成后通过事件交回界面（撤销语义不变）。
+
+### 说明
+- 0.10.0 只做「后台继续 + 取消 + 通知」，暂停 / 恢复、校验、重做尚未做；进程被强制结束时不会续跑，只会提示中断。
+- 仅完成编译、打包与单元测试校验，**尚未真机走验**。
+
 ## [0.9.1] — 2026-12-21
 
 根据 Android 9 真机性能测试报告（20,000 文件目录、全盘搜索、2.6–686 MB PDF）修复的问题。
@@ -174,5 +201,6 @@
 
 ---
 
+[0.10.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.0
 [0.9.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.1
 [0.9.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.0

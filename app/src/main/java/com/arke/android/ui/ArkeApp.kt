@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,10 +16,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arke.android.core.AppSettings
 import com.arke.android.core.Entry
+import com.arke.android.core.task.TaskManager
+import com.arke.android.core.task.TaskStatus
 import com.arke.android.ui.browser.BrowserScreen
 import com.arke.android.ui.browser.BrowserViewModel
+import com.arke.android.ui.browser.ConflictDialog
 import com.arke.android.ui.preview.PreviewScreen
 import com.arke.android.ui.settings.SettingsScreen
+import com.arke.android.ui.tasks.TasksSheet
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeAccent
 import com.arke.android.ui.theme.ArkeTheme
@@ -27,11 +33,15 @@ import com.arke.android.ui.trash.TrashScreen
 /**
  * 根界面：文件列表 ⇄ 预览页、回收站与设置页。
  * 主题模式与强调色在这里持有，改动后立即作用于整棵树并写入设置。
+ * 任务中心的冲突询问与任务面板也挂在根部，任何页面都能处理。
  */
 @Composable
 fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
     val context = LocalContext.current
     val settings = remember { AppSettings(context) }
+    val taskManager = remember { TaskManager.get(context) }
+    val tasks by taskManager.tasks.collectAsState()
+    val panelRequest by taskManager.panelRequests.collectAsState()
     var mode by remember {
         mutableStateOf(
             ThemeMode.entries.firstOrNull { it.name == settings.themeMode } ?: ThemeMode.SYSTEM,
@@ -41,6 +51,11 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
     var previewEntry by remember { mutableStateOf<Entry?>(null) }
     var showTrash by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showTasks by remember { mutableStateOf(false) }
+
+    LaunchedEffect(panelRequest) {
+        if (panelRequest > 0) showTasks = true
+    }
 
     ArkeTheme(mode = mode, accentId = accentId) {
         val c = Arke.colors
@@ -91,9 +106,35 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                         onPreview = { previewEntry = it },
                         onOpenTrash = { showTrash = true },
                         onOpenSettings = { showSettings = true },
+                        onOpenTasks = { showTasks = true },
                     )
                 }
             }
+        }
+
+        // 同名冲突的询问在根上弹出：无论当前在哪个页面都能回答，任务本身在后台挂起等待。
+        val conflictTask = tasks.firstOrNull { it.status == TaskStatus.WAITING_CONFLICT && it.conflict != null }
+        LaunchedEffect(conflictTask?.id) {
+            if (conflictTask != null) showTasks = false
+        }
+        if (conflictTask != null) {
+            conflictTask.conflict?.let { prompt ->
+                ConflictDialog(
+                    prompt = prompt,
+                    onAnswer = { decision, applyAll ->
+                        taskManager.respondConflict(conflictTask.id, decision, applyAll)
+                    },
+                )
+            }
+        }
+
+        if (showTasks) {
+            TasksSheet(
+                tasks = tasks,
+                onCancel = { id -> taskManager.cancel(id) },
+                onClearFinished = { taskManager.clearFinished() },
+                onDismiss = { showTasks = false },
+            )
         }
     }
 }

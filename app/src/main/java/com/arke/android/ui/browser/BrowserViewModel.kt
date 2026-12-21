@@ -27,45 +27,38 @@ import com.arke.android.core.Thumbnails
 import com.arke.android.core.ViewMode
 import com.arke.android.core.ZipCreator
 import com.arke.android.core.filterEntries
+import com.arke.android.core.task.TaskFinished
+import com.arke.android.core.task.TaskKind
+import com.arke.android.core.task.TaskManager
+import com.arke.android.core.task.TaskResult
+import com.arke.android.core.task.TaskSpec
+import com.arke.android.core.task.TaskStatus
+import com.arke.android.core.task.UndoOp
 import com.arke.android.nativebridge.ArkeNative
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 待粘贴的剪贴板：一批被复制或标记移动的项。 */
-data class Clipboard(val entries: List<Entry>, val move: Boolean)
+/** 待粘贴的剪贴板：一批被复制或标记移动的项；[id] 用来让异步完成的任务只清理自己那一批。 */
+data class Clipboard(
+    val entries: List<Entry>,
+    val move: Boolean,
+    val id: Long = System.nanoTime(),
+)
 
 /** 长操作进行中的弹窗内容；[progress] 为 null 时进度条不确定。 */
 data class BusyState(val title: String, val detail: String? = null, val progress: Float? = null)
-
-/** 粘贴遇到同名项时展示给用户的询问。 */
-data class ConflictPrompt(
-    val entryName: String,
-    val move: Boolean,
-    val index: Int,
-    val total: Int,
-    val existingIsDirectory: Boolean,
-)
-
-/** 最近一次可撤销的操作。 */
-private sealed interface UndoOp {
-    data class Trash(val ids: List<String>) : UndoOp
-    data class Rename(val nodeAfter: StorageNode, val oldName: String) : UndoOp
-    data class CreateFolder(val node: StorageNode) : UndoOp
-    data class Paste(val created: List<PasteCreated>, val move: Boolean) : UndoOp
-    data class Zip(val node: StorageNode) : UndoOp
-}
 
 /** 递归搜索的一条结果：`entry` 可以直接打开/预览，`relativePath` 是展示给用户的位置文字。 */
 data class SearchResultItem(
@@ -124,8 +117,6 @@ data class BrowserUiState(
     val message: String? = null,
     /** 当前提示是否附带「撤销」操作。 */
     val canUndo: Boolean = false,
-    /** 粘贴时等待用户决定的同名冲突；非空时应显示冲突询问框。 */
-    val conflict: ConflictPrompt? = null,
     // ── 全盘索引状态 ──
     val indexReady: Boolean = false,
     val indexCount: Int = 0,
@@ -183,12 +174,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     /** 最近一次可撤销的操作（提示条上点「撤销」时执行）。 */
     @Volatile
     private var lastUndo: UndoOp? = null
-    /** 同名冲突询问的等待点。 */
-    @Volatile
-    private var conflictDeferred: CompletableDeferred<ConflictDecision?>? = null
-    /** 用户在冲突框勾了「后续同样处理」时记住的选择。 */
-    @Volatile
-    private var conflictAll: ConflictDecision? = null
+    private val taskManager = TaskManager.get(application.applicationContext)
     /** 原生递归搜索是全进程共享的，记住当前哪个栏在用。 */
     @Volatile
     private var nativeSearchPane: Int? = null
@@ -221,6 +207,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         refresh(first.id)
         ensureIndex()
         startIndexPolling()
+        viewModelScope.launch {
+            taskManager.events.collect { event -> onTaskFinished(event) }
+        }
     }
 
     /** 首次启动时放一份示例 Markdown，用来验证 Rust 预览管线。 */
@@ -1176,21 +1165,30 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun deleteSelected() {
         val entries = selectedEntries()
         if (entries.isEmpty()) return
-        launchBusy("正在移到回收站") {
-            val outcome = repo.moveToTrash(
-                entries = entries,
-                onProgress = { detail -> busyProgress(detail) },
-                onBytes = { done, total -> busyBytes(done, total) },
-            )
-            pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
-            if (outcome.movedIds.isNotEmpty()) lastUndo = UndoOp.Trash(outcome.movedIds)
-            when {
-                outcome.moved == 0 -> "删除失败：${outcome.failed.firstOrNull() ?: "未知原因"}"
-                outcome.failed.isNotEmpty() ->
-                    "已把 ${outcome.moved} 项移入回收站，${outcome.failed.size} 项失败：${outcome.failed.first()}"
-                else -> "已把 ${outcome.moved} 项移入回收站，点「撤销」可立即还原"
-            }
-        }
+        val paneId = activePaneId()
+        submitTask(
+            TaskSpec(
+                kind = TaskKind.TRASH,
+                title = "移到回收站（${entries.size} 项）",
+            ) { ctx ->
+                val outcome = repo.moveToTrash(
+                    entries = entries,
+                    onProgress = { detail -> ctx.detail(detail) },
+                    onBytes = { done, total -> ctx.bytes(done, total) },
+                )
+                val message = when {
+                    outcome.moved == 0 -> "删除失败：${outcome.failed.firstOrNull() ?: "未知原因"}"
+                    outcome.failed.isNotEmpty() ->
+                        "已把 ${outcome.moved} 项移入回收站，${outcome.failed.size} 项失败：${outcome.failed.first()}"
+                    else -> "已把 ${outcome.moved} 项移入回收站，点「撤销」可立即还原"
+                }
+                TaskResult(
+                    message = message,
+                    undo = if (outcome.movedIds.isNotEmpty()) UndoOp.Trash(outcome.movedIds) else null,
+                    clearSelectionPaneId = paneId,
+                )
+            },
+        )
     }
 
     fun copySelected() = markClipboard(move = false)
@@ -1210,20 +1208,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             pane(paneId).state.value.placeName.takeIf { it.isNotBlank() && it != "0" } ?: "压缩包"
         }
         val zipName = if (base.endsWith(".zip", ignoreCase = true)) base else "$base.zip"
-        launchBusy("正在压缩为 zip") {
-            val outcome = ZipCreator.create(entries, folder.node, zipName) { done, total, _ ->
-                busyBytes(done, total)
-            }
-            lastUndo = UndoOp.Zip(outcome.node)
-            pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
-            buildString {
-                append("已压缩为「${outcome.name}」：${outcome.files} 个文件")
-                if (outcome.dirs > 0) append("、${outcome.dirs} 个文件夹")
-                if (outcome.bytes > 0) {
-                    append("，原始 ${Formatter.formatShortFileSize(getApplication(), outcome.bytes)}")
+        submitTask(
+            TaskSpec(
+                kind = TaskKind.COMPRESS,
+                title = "压缩为 zip（${entries.size} 项）",
+            ) { ctx ->
+                val outcome = ZipCreator.create(entries, folder.node, zipName) { done, total, _ ->
+                    ctx.bytes(done, total)
                 }
-            }
-        }
+                val message = buildString {
+                    append("已压缩为「${outcome.name}」：${outcome.files} 个文件")
+                    if (outcome.dirs > 0) append("、${outcome.dirs} 个文件夹")
+                    if (outcome.bytes > 0) {
+                        append("，原始 ${Formatter.formatShortFileSize(getApplication(), outcome.bytes)}")
+                    }
+                }
+                TaskResult(
+                    message = message,
+                    undo = UndoOp.Zip(outcome.node),
+                    clearSelectionPaneId = paneId,
+                )
+            },
+        )
     }
 
     /** 双栏：把活动栏选中的项复制到另一栏当前文件夹。 */
@@ -1289,61 +1295,62 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             return
         }
-        launchBusy(if (clip.move) "正在移动" else "正在复制") {
-            conflictAll = null
-            val outcome = repo.paste(
-                entries = clip.entries,
-                dest = folder.node,
-                move = clip.move,
-                onProgress = { detail -> busyProgress(detail) },
-                onBytes = { done, total -> busyBytes(done, total) },
-                onConflict = { entry, existing, index, total ->
-                    askConflict(entry, existing, index, total, clip.move)
-                },
-            )
-            conflictDeferred = null
-            conflictAll = null
-            if (outcome.created.isNotEmpty()) lastUndo = UndoOp.Paste(outcome.created, clip.move)
-            if (!outcome.cancelled && clip === _state.value.clipboard) {
-                _state.update { it.copy(clipboard = null) }
-            }
-            buildString {
-                val verb = if (clip.move) "移动" else "复制"
-                append(if (outcome.cancelled) "已取消，" else "")
-                append("已${verb} ${outcome.created.size} 项")
-                if (outcome.skipped > 0) append("，跳过 ${outcome.skipped} 项")
-                if (outcome.failures.isNotEmpty()) {
-                    append("，${outcome.failures.size} 项失败：${outcome.failures.first()}")
+        val destLabel = pane(paneId).state.value.placeName
+        val verb = if (clip.move) "移动" else "复制"
+        submitTask(
+            TaskSpec(
+                kind = if (clip.move) TaskKind.MOVE else TaskKind.COPY,
+                title = "$verb ${clip.entries.size} 项到「$destLabel」",
+            ) { ctx ->
+                val outcome = repo.paste(
+                    entries = clip.entries,
+                    dest = folder.node,
+                    move = clip.move,
+                    onProgress = { detail -> ctx.detail(detail) },
+                    onBytes = { done, total -> ctx.bytes(done, total) },
+                    onConflict = { entry, existing, index, total ->
+                        ctx.conflict(entry.name, existing.isDirectory, index, total, clip.move)
+                    },
+                )
+                val message = buildString {
+                    append(if (outcome.cancelled) "已取消，" else "")
+                    append("已${verb} ${outcome.created.size} 项")
+                    if (outcome.skipped > 0) append("，跳过 ${outcome.skipped} 项")
+                    if (outcome.failures.isNotEmpty()) {
+                        append("，${outcome.failures.size} 项失败：${outcome.failures.first()}")
+                    }
                 }
-            }
-        }
+                TaskResult(
+                    message = message,
+                    undo = if (outcome.created.isNotEmpty()) UndoOp.Paste(outcome.created, clip.move) else null,
+                    clearClipboardId = if (!outcome.cancelled) clip.id else null,
+                )
+            },
+        )
     }
 
-    /** 由粘贴协程调用：把冲突显示到界面并挂起，等用户回答。 */
-    private suspend fun askConflict(
-        entry: Entry,
-        existing: StorageNode,
-        index: Int,
-        total: Int,
-        move: Boolean,
-    ): ConflictDecision? {
-        conflictAll?.let { return it }
-        val deferred = CompletableDeferred<ConflictDecision?>()
-        conflictDeferred = deferred
-        _state.update {
-            it.copy(conflict = ConflictPrompt(entry.name, move, index, total, existing.isDirectory))
-        }
-        val decision = deferred.await()
-        _state.update { it.copy(conflict = null) }
-        return decision
+    // ───────────── 任务中心联动 ─────────────
+
+    /** 把耗时操作交给应用级任务中心：界面不阻塞，切后台/锁屏后由前台服务继续跑。 */
+    private fun submitTask(spec: TaskSpec) {
+        lastUndo = null
+        _state.update { it.copy(message = null, canUndo = false) }
+        taskManager.submit(spec)
     }
 
-    /** 界面回答同名冲突询问；[decision] 为 null 表示取消剩余项，[applyToAll] 记住选择。 */
-    fun answerConflict(decision: ConflictDecision?, applyToAll: Boolean) {
-        if (decision != null && applyToAll) conflictAll = decision
-        val deferred = conflictDeferred
-        conflictDeferred = null
-        if (deferred != null && !deferred.isCompleted) deferred.complete(decision)
+    /** 任务在主线程结束时收到：更新提示 / 撤销 / 剪贴板与选中状态，并刷新当前标签页。 */
+    private fun onTaskFinished(event: TaskFinished) {
+        if (event.undo != null) lastUndo = event.undo
+        if (event.clearClipboardId != null && _state.value.clipboard?.id == event.clearClipboardId) {
+            _state.update { it.copy(clipboard = null) }
+        }
+        val clearPane = event.clearSelectionPaneId
+        if (clearPane != null && panes.containsKey(clearPane)) {
+            pane(clearPane).state.update { it.copy(selectedKeys = emptySet()) }
+        }
+        // 只有本次任务本身留下撤销凭据时才显示「撤销」，避免拿旧操作的撤销去配新消息
+        _state.update { it.copy(message = event.message, canUndo = event.undo != null && lastUndo != null) }
+        refreshActiveTab()
     }
 
     /** 撤销最近一次操作（删除/重命名/新建文件夹/粘贴/压缩）。 */
@@ -1445,22 +1452,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun launchBusy(title: String, block: suspend () -> String) {
         busyJob = viewModelScope.launch {
             lastUndo = null
-            conflictAll = null
             _state.update {
-                it.copy(busy = BusyState(title), message = null, canUndo = false, conflict = null)
+                it.copy(busy = BusyState(title), message = null, canUndo = false)
             }
             try {
                 val done = block()
                 _state.update { it.copy(busy = null, message = done, canUndo = lastUndo != null) }
                 refreshActiveTab()
             } catch (c: CancellationException) {
-                conflictDeferred?.complete(null)
-                conflictDeferred = null
                 lastUndo = null
-                _state.update { it.copy(busy = null, message = "操作已取消", canUndo = false, conflict = null) }
+                _state.update { it.copy(busy = null, message = "操作已取消", canUndo = false) }
                 refreshActiveTab()
             } catch (t: Throwable) {
-                conflictDeferred = null
                 lastUndo = null
                 val reason = t.message ?: t.javaClass.simpleName
                 val text = if (t is IOException || t is IllegalStateException || t is IllegalArgumentException) {
@@ -1468,7 +1471,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     "操作失败：$reason"
                 }
-                _state.update { it.copy(busy = null, message = text, canUndo = false, conflict = null) }
+                _state.update { it.copy(busy = null, message = text, canUndo = false) }
                 refreshActiveTab()
             }
         }

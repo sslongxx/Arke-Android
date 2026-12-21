@@ -1,7 +1,7 @@
 package com.arke.android.core
 
 /** 批量重命名规则：纯函数，界面可以直接用它生成预览。 */
-sealed interface RenameRule {
+interface RenameRule {
     /** 第 [index] 项（从 0 开始）的新名字。 */
     fun newName(original: String, index: Int): String
 

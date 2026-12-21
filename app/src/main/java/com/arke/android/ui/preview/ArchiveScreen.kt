@@ -49,20 +49,17 @@ import androidx.compose.ui.unit.dp
 import com.arke.android.R
 import com.arke.android.core.Entry
 import com.arke.android.core.LocalNode
-import com.arke.android.core.NodeIo
+import com.arke.android.core.task.TaskManager
+import com.arke.android.core.task.TaskOperations
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.nativebridge.NativeArchiveListing
-import com.arke.android.nativebridge.NativeExtractStatus
 import com.arke.android.ui.icons.ArkeNameIcon
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeDialog
-import com.arke.android.ui.theme.ArkePrimaryButton
 import com.arke.android.ui.theme.ArkeTextButton
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -76,13 +73,6 @@ private data class ArchiveChild(
     val path: String,
     val isDir: Boolean,
     val size: Long,
-)
-
-private data class ExtractJob(
-    val destName: String,
-    val destPath: String,
-    val status: NativeExtractStatus? = null,
-    val cancelling: Boolean = false,
 )
 
 private fun archiveChildren(listing: NativeArchiveListing, prefix: String): List<ArchiveChild> {
@@ -110,17 +100,6 @@ private fun archiveChildren(listing: NativeArchiveListing, prefix: String): List
     )
 }
 
-private fun archiveFolderName(fileName: String): String {
-    val lower = fileName.lowercase()
-    val suffixes = listOf(
-        ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".tbz",
-        ".txz", ".tzst", ".zip", ".7z", ".rar", ".tar",
-    )
-    val cut = suffixes.firstOrNull { lower.endsWith(it) }
-    val stem = if (cut != null) fileName.dropLast(cut.length) else fileName.substringBeforeLast('.', fileName)
-    return stem.trim('.', ' ').ifBlank { "解压结果" }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
@@ -130,7 +109,6 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
     var loading by remember(entry.node.key) { mutableStateOf(true) }
     var listing by remember(entry.node.key) { mutableStateOf<NativeArchiveListing?>(null) }
     var currentPath by remember(entry.node.key) { mutableStateOf("") }
-    var job by remember { mutableStateOf<ExtractJob?>(null) }
     var previewEntry by remember { mutableStateOf<Entry?>(null) }
     var tempDir by remember { mutableStateOf<File?>(null) }
     var innerBusy by remember { mutableStateOf<String?>(null) }
@@ -163,33 +141,6 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
         }
         listing = result
         loading = false
-    }
-
-    // 解压进度轮询
-    LaunchedEffect(job?.destPath) {
-        if (job == null) return@LaunchedEffect
-        val destPath = job?.destPath ?: return@LaunchedEffect
-        while (isActive) {
-            delay(180)
-            val status = withContext(Dispatchers.IO) { ArkeNative.archiveExtractStatus() } ?: break
-            val current = job ?: break
-            if (current.destPath != destPath) break
-            if (status.finished) {
-                job = null
-                val message = when {
-                    status.error != null -> "解压失败：${status.error}"
-                    status.cancelled -> "已取消解压（已解压的 ${status.files} 个文件保留在「${current.destName}」）"
-                    else -> buildString {
-                        append("已解压 ${status.files} 个文件到「${current.destName}」")
-                        if (status.skippedExisting > 0) append("，跳过已存在 ${status.skippedExisting} 项")
-                        if (status.skippedUnsafe > 0) append("，跳过不安全/不支持 ${status.skippedUnsafe} 项")
-                    }
-                }
-                scope.launch { snackbar.showSnackbar(message) }
-                break
-            }
-            job = current.copy(status = status)
-        }
     }
 
     // 内嵌预览（压缩包内的文件取到缓存后交给预览页）
@@ -250,40 +201,12 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
             scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再解压") }
             return
         }
-        val parent = entry.node.parent()
-        if (parent == null) {
+        if (entry.node.parent() == null) {
             scope.launch { snackbar.showSnackbar("找不到压缩包所在文件夹") }
             return
         }
-        scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                try {
-                    val folderName = NodeIo.uniqueName(parent, archiveFolderName(entry.name))
-                    val destNode = parent.createDirectory(folderName)
-                    val destFile = (destNode as? LocalNode)?.file
-                    if (destFile == null) {
-                        runCatching { destNode.delete() }
-                        Triple(folderName, null, "只能解压到本机文件夹")
-                    } else {
-                        val start = ArkeNative.archiveExtractStart(localFile.absolutePath, destFile.absolutePath)
-                        if (start.ok) {
-                            Triple(folderName, destFile.absolutePath, null)
-                        } else {
-                            runCatching { destNode.delete() }
-                            Triple(folderName, null, start.error ?: "无法开始解压")
-                        }
-                    }
-                } catch (t: Throwable) {
-                    Triple("", null, t.message ?: t.javaClass.simpleName)
-                }
-            }
-            val (folderName, destPath, error) = outcome
-            if (destPath == null) {
-                snackbar.showSnackbar("无法开始解压：${error ?: "未知错误"}")
-            } else {
-                job = ExtractJob(destName = folderName, destPath = destPath)
-            }
-        }
+        TaskManager.get(context).submit(TaskOperations.extract(entry))
+        scope.launch { snackbar.showSnackbar("已开始解压，进度见通知或「任务」") }
     }
 
     BackHandler { if (!goUp()) onClose() }
@@ -348,7 +271,7 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                     ArkeTextButton(
                         text = "解压",
                         onClick = { startExtract() },
-                        enabled = currentListing?.ok == true && localFile != null && job == null,
+                        enabled = currentListing?.ok == true && localFile != null,
                         modifier = Modifier.padding(end = 6.dp),
                     )
                 },
@@ -462,52 +385,6 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
         }
     }
 
-    job?.let { current ->
-        val status = current.status
-        val done = status?.done ?: 0L
-        val total = status?.total ?: 0L
-        ArkeDialog(
-            onDismissRequest = {},
-            title = "正在解压到「${current.destName}」",
-            buttons = {
-                ArkeTextButton(
-                    text = if (current.cancelling) "正在取消…" else "取消",
-                    onClick = {
-                        ArkeNative.archiveExtractCancel()
-                        job = current.copy(cancelling = true)
-                    },
-                    enabled = !current.cancelling,
-                )
-            },
-        ) {
-            if (total > 0) {
-                LinearProgressIndicator(
-                    progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = c.signal,
-                    trackColor = c.wash,
-                )
-                Text(
-                    text = "${Formatter.formatShortFileSize(context, done)} / " +
-                        "${Formatter.formatShortFileSize(context, total)} · 已写出 ${status?.files ?: 0} 个文件",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Default,
-                    color = c.muted,
-                )
-            } else {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = c.signal,
-                    trackColor = c.wash,
-                )
-                Text(
-                    text = "正在读取压缩包… 已写出 ${status?.files ?: 0} 个文件",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.muted,
-                )
-            }
-        }
-    }
 }
 
 @Composable

@@ -46,6 +46,7 @@ import com.arke.android.core.RenamePlan
 import com.arke.android.core.RenameRule
 import com.arke.android.core.extensionOf
 import com.arke.android.core.planBatchRename
+import com.arke.android.core.task.TaskConflict
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeDialog
 import com.arke.android.ui.theme.ArkePrimaryButton
@@ -60,7 +61,7 @@ internal data class BatchTargets(val entries: List<Entry>, val reservedNames: Se
 
 /** 粘贴遇到同名项时的询问框：保留两者 / 覆盖 / 跳过 / 取消剩余；可勾选后续沿用。 */
 @Composable
-internal fun ConflictDialog(prompt: ConflictPrompt, onAnswer: (ConflictDecision?, Boolean) -> Unit) {
+internal fun ConflictDialog(prompt: TaskConflict, onAnswer: (ConflictDecision?, Boolean) -> Unit) {
     val c = Arke.colors
     var applyAll by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = { onAnswer(null, false) }) {

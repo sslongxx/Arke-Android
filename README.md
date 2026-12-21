@@ -9,10 +9,19 @@
 压缩包、文本/Office/EPUB/图片信息等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
 并按原版 Arke 的设计规范（三层底色、语义色、强调色、图标与字体圆角）重做了整套外观。
 
-当前版本：**0.9.1**（毛坯阶段，功能可用但仍在快速迭代）。
+当前版本：**0.10.0**（毛坯阶段，功能可用但仍在快速迭代）。
 下载：[Releases](https://github.com/sslongxx/Arke-Android/releases)（debug 签名 APK）。
 
 ---
+
+## 0.10.0 亮点（任务中心）
+
+- **后台任务中心**：复制 / 移动 / 删除 / 压缩 / 解压统一进入应用级串行队列，由 `dataSync` 前台服务保活——
+  切到后台、锁屏也继续跑；通知栏显示进度与「取消」，完成后发结果通知，点击回到任务面板。
+- **任务面板**：顶栏菜单「任务」与活动任务条；查看进行中 / 最近任务，可取消、清除已完成。
+- **同名冲突**：冲突时任务挂起，对话框在任何页面弹出，同时发高优先级通知；回答后继续，可勾选后续沿用。
+- **中断提示**：应用在任务完成前被关闭时，下次启动提示哪些任务被中断。
+- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试。
 
 ## 0.9.1 修复（真机测试反馈）
 
@@ -60,6 +69,8 @@
 ### 文件操作
 - 新建文件夹、重命名、批量重命名（加序号 / 查找替换，实时预览）、复制 / 移动（剪贴板 + 粘贴到此）、
   移入回收站（自建回收站，支持还原 / 永久删除 / 清空）、分享、打开方式、属性（SHA-256、文件夹统计）。
+- **后台任务**：复制 / 移动 / 删除 / 压缩 / 解压走任务中心（前台服务 + 通知 + 任务面板），切后台或锁屏不中断，
+  可取消；解压离开压缩包页面也会继续。
 - **可靠性**：同卷删除 / 还原 / 移动直接 `renameTo` 秒完成；删除、重命名、新建、粘贴后可「撤销」；
   同名冲突逐项询问（保留两者 / 覆盖 / 跳过，可全部应用）；防把文件夹粘进自身。
 - **压缩**：选中项流式压成 zip（可取消、失败删半成品、完成后可撤销）。
@@ -98,7 +109,9 @@ app/                             Kotlin + Jetpack Compose
   ui/preview/                    预览分派、HTML/图片/RAW/SVG/EPUB/音视频/PDF 原生、压缩包页
   ui/preview/pdf/                轻阅版 PDF 阅读器（渲染、手势、总览、书签、夜间滤镜、界面壳）
   ui/trash/                      回收站页面
+  ui/tasks/                      任务面板与活动任务条
   core/                          StorageNode（本机/SAF）、NodeIo、Thumbnails、Trash、ZipCreator、设置与偏好等
+  core/task/                     任务中心：TaskManager、前台 TaskService、通知、解压任务（+ 并发/队列管理）
   nativebridge/ArkeNative.kt     JNI 入口 + JSON 快照解析
         │
         │ JNI（24 个导出符号）
@@ -137,7 +150,7 @@ arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61fe
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-本次发布的调试包在 `dist/arke-android-0.9.1-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
+本次发布的调试包在 `dist/arke-android-0.10.0-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
 
 ### 重新编译 Rust 桥接层
 
@@ -149,10 +162,11 @@ export ANDROID_NDK_HOME=/path/to/android-ndk
 ./gradlew :app:buildRust :app:assembleDebug
 ```
 
-### Rust 自测（不依赖 Android）
+### 单元测试
 
 ```bash
-cd rust && cargo test              # 21 项通过
+./gradlew :app:testDebugUnitTest   # Kotlin 21 项
+cd rust && cargo test              # Rust 21 项（不依赖 Android）
 ```
 
 ### 安装到设备
@@ -175,7 +189,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 目标系统 | Android 16（API 36） |
 | ABI | arm64-v8a、x86_64 |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.9.1（versionCode 17） |
+| 当前版本 | 0.10.0（versionCode 18） |
 
 - **所有文件访问权限**：Android 11+ 使用 `MANAGE_EXTERNAL_STORAGE`（跳转系统设置页开启）；Android 8–10 申请
   `READ/WRITE_EXTERNAL_STORAGE`。未授权时可先使用应用专属目录，或通过 SAF 授权单个文件夹。
@@ -191,22 +205,22 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 长按文件或文件夹进入多选；底栏提供复制、移动、重命名、删除、分享、压缩、属性；
   双栏时还提供「复制到另栏 / 移到另栏」。
 - 右上角 ⋮ 菜单：新建文件夹、打开授权文件夹（SAF）、双栏模式、关闭当前标签页、视图、显示隐藏文件、
-  重建全盘索引、排序、回收站、设置、关于。
+  重建全盘索引、排序、任务、回收站、设置、关于。有任务运行时顶栏下方会出现活动任务条。
 - 预览页顶栏返回，正文区按文件类型自动分派；压缩包页可逐层进入、解压；设置页可切换主题与强调色。
 
 ---
 
 ## 已验证 / 未验证
 
-- **已验证（构建与自测）**：`cargo test` 21 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
+- **已验证（构建与自测）**：`cargo test` 21 项通过；Kotlin 单元测试 21 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
   `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、241 个 `ic_arke_*` 资源、
-  `MANAGE_EXTERNAL_STORAGE` 等权限与 FileProvider。
+  `MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider。
 - **真机确认**：0.2.0 权限与基本浏览、0.3.0 全盘索引（6914 项）、0.5.4 轻阅 PDF 修复；
   0.9.0 于 2026-12-21 在 Android 9 设备（iFLYTEK CB-C6-STU，192 MB heap）完成首轮真机测试：
   20,000 文件目录加载 1.4–1.6 s、筛选 159 ms、整文件夹回收站 163 ms、四个 2.6–686 MB PDF 可打开与翻页、
   大目录滚动加权约 57 fps、APK 无 INTERNET 权限；测试报告指出 PDF 退出后内存回退不足、目录项 stat 偏多，已在 0.9.1 修复。
 - **尚未实机走查**：0.4.0 起的视图/缩略图/文件夹记忆、0.5.x 轻阅阅读器其余功能、0.6.0 操作可靠性、
-  0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果。
+  0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果、0.10.0 的后台任务与通知。
   如遇异常，优先看 `adb logcat`。
 
 ---
@@ -224,8 +238,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   加密包不能输入密码；浏览最多 2 万项、内部预览上限 128 MB；SAF 包超过 64 MB 只能浏览目录。
 - **PDF**：轻阅版未移植内部链接跳页，无文本搜索/选择/复制，无横向翻页或双页；页位图只做内存缓存；
   SAF 文档会复制到缓存再打开；书签与进度按文档地址保存，移动文件后会丢失。
-- **文件操作**：撤销只保留最近一次；没有重做、任务暂停/恢复、暂存架；批量重命名内还原/清空不可撤销；
+- **文件操作**：撤销只保留最近一次；没有重做、任务暂停/恢复、校验、暂存架；批量重命名内还原/清空不可撤销；
   压缩只支持 zip、固定解压到同名文件夹；回收站在应用私有目录，卸载即清空。
+- **后台任务**：任务串行执行；应用被强制结束（划掉最近任务 / 系统杀进程）后不会续跑，下次启动只提示中断；
+  等待同名冲突时会一直占用队列直到回答或取消。
 - **其他**：`Android/data`、`Android/obb` 受系统限制即使有权限也读不到；当前目录筛选对十万级目录可能有延迟；
   属性页 SHA-256 与文件夹统计对大目录较慢。
 
@@ -233,10 +249,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 路线图
 
-1. **文本 / 代码编辑**：就地保存、编码检测与切换、撤销重做、查找替换、行号（复用 `arke-formats::highlight`）。
-2. **压缩包深度**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
-3. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
-4. **打磨**：EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、多语言、Kotlin 单测、应用内许可页。
+0.10.0 已交付「安卓底座」第一步（任务中心 + 前台服务 + 测试/CI）。后续：
+
+1. **0.10.x 系统集成与存储生命周期**：Intent 打开 / 分享 / 设为打开方式、桌面固定文件夹快捷方式、SD 卡与 U 盘挂载监听、权限回收与状态恢复、平板/折叠屏走查。
+2. **文本 / 代码编辑**：就地保存、编码检测与切换、撤销重做、查找替换、行号（复用 `arke-formats::highlight`）。
+3. **压缩包深度**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
+4. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
+5. **打磨**：EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、多语言、应用内许可页、Kotlin 测试继续补齐。
 
 ---
 

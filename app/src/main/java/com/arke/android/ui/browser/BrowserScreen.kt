@@ -1,8 +1,11 @@
 package com.arke.android.ui.browser
 
+import android.Manifest
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
@@ -123,6 +126,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -141,8 +145,11 @@ import com.arke.android.core.ViewMode
 import com.arke.android.core.fileKindOf
 import com.arke.android.core.isImageFile
 import com.arke.android.core.isVideoFile
+import com.arke.android.core.task.TaskManager
+import com.arke.android.core.task.TaskStatus
 import com.arke.android.R
 import com.arke.android.ui.icons.ArkeEntryIcon
+import com.arke.android.ui.tasks.TaskStrip
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeCard
 import com.arke.android.ui.theme.ArkeDialog
@@ -177,6 +184,7 @@ fun BrowserScreen(
     onPreview: (Entry) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTasks: () -> Unit,
 ) {
     val context = LocalContext.current
     val c = Arke.colors
@@ -185,6 +193,16 @@ fun BrowserScreen(
     val activeState by viewModel.paneFlow(activePaneId).collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val taskManager = remember { TaskManager.get(context) }
+    val tasks by taskManager.tasks.collectAsState()
+    val interruptedNotice by taskManager.interruptedNotice.collectAsState()
+    val notifyPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
+    val activeTask = tasks.firstOrNull {
+        it.status == TaskStatus.RUNNING || it.status == TaskStatus.WAITING_CONFLICT
+    } ?: tasks.firstOrNull { it.status == TaskStatus.QUEUED }
+    val queuedTaskCount = tasks.count { it.status == TaskStatus.QUEUED }
     var showAbout by remember { mutableStateOf(false) }
     var showPlaces by remember { mutableStateOf(false) }
     var jumpPaneId by remember { mutableStateOf<Int?>(null) }
@@ -287,6 +305,25 @@ fun BrowserScreen(
     val treePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri -> if (uri != null) viewModel.openTree(uri) }
+
+    LaunchedEffect(interruptedNotice) {
+        if (interruptedNotice > 0) {
+            snackbarHostState.showSnackbar(
+                "上次有 $interruptedNotice 个任务在完成前被中断，可在「更多 → 任务」里查看",
+            )
+            taskManager.consumeInterruptedNotice()
+        }
+    }
+
+    val hasActiveTasks = tasks.any { it.status.isActive }
+    LaunchedEffect(hasActiveTasks) {
+        if (hasActiveTasks && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notifyPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(ui.message, ui.canUndo) {
         val message = ui.message
@@ -553,6 +590,24 @@ fun BrowserScreen(
                                     )
                                     HorizontalDivider()
                                     DropdownMenuItem(
+                                        text = { Text("任务") },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_clock), contentDescription = null, tint = c.ink) },
+                                        trailingIcon = {
+                                            val activeCount = tasks.count { it.status.isActive }
+                                            if (activeCount > 0) {
+                                                Text(
+                                                    text = "$activeCount 进行中",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = c.signal,
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            onOpenTasks()
+                                        },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("回收站") },
                                         leadingIcon = { Icon(painterResource(R.drawable.ic_arke_trash), contentDescription = null, tint = c.ink) },
                                         onClick = {
@@ -645,6 +700,13 @@ fun BrowserScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            activeTask?.let { task ->
+                TaskStrip(
+                    task = task,
+                    queued = queuedTaskCount,
+                    onClick = onOpenTasks,
+                )
+            }
             TabStrip(
                 tabs = ui.tabs,
                 activeTabId = ui.activeTabId,
@@ -789,14 +851,8 @@ fun BrowserScreen(
         )
     }
 
-    ui.conflict?.let { prompt ->
-        ConflictDialog(prompt = prompt, onAnswer = viewModel::answerConflict)
-    }
-
-    if (ui.conflict == null) {
-        ui.busy?.let { busy ->
-            BusyDialog(busy = busy, onCancel = viewModel::cancelBusy)
-        }
+    ui.busy?.let { busy ->
+        BusyDialog(busy = busy, onCancel = viewModel::cancelBusy)
     }
 
     batchTargets?.let { targets ->
@@ -1731,13 +1787,14 @@ private fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.9.1（毛坯 · 外观对齐 / 真机修复）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.10.0（毛坯 · 任务中心 / 后台文件操作）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.10.0：复制 / 移动 / 删除 / 压缩 / 解压交给应用级任务中心与前台服务——切后台、锁屏也能继续，通知栏显示进度并可取消；同名冲突在任意页面弹出或从通知进入处理；任务面板汇总进行中与最近任务；应用被关闭时未完成的任务下次启动会提示。加入 GitHub Actions 与 Kotlin 单元测试。\n" +
                 "0.9.1：根据 Android 9 真机测试修复 PDF 阅读器退出后内存不回退（显式回收页面位图、缩小缓存预算）、目录项重复 stat、回收站路径写死包名等问题。\n" +
                     "外观：对齐原版 Arke 的配色、字体与圆角规范——frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标、线框界面图标与琥珀色文件夹图标。设置页可选浅色 / 深色 / 跟随系统与 10 种强调色。\n" +
                     "标签页与双栏：顶部标签页条可新建/切换/关闭，每个标签页有自己的位置栈；双栏模式下手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏可「复制到另栏 / 移到另栏」。\n" +
