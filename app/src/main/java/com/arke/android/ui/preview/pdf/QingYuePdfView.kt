@@ -98,6 +98,12 @@ class QingYuePdfView @JvmOverloads constructor(
     private var cacheBytes = 0L
     private var cacheBudget = CACHE_BUDGET_BYTES
 
+    /**
+     * 保护「正在被缩略图线程缩放」的缓存位图：正文渲染、裁剪、关闭都在主线程，
+     * 只有 [requestThumbnail] 会在 worker 线程读缓存里的位图。显式 recycle 必须和它互斥。
+     */
+    private val bitmapLock = Any()
+
     @Volatile
     private var renderStep = 4 // 4 == 1.0f（worker 线程要读）
 
@@ -199,11 +205,18 @@ class QingYuePdfView @JvmOverloads constructor(
                 }
                 var out: Bitmap? = null
                 try {
-                    val cached = bitmaps?.getOrNull(index)
-                    if (cached != null && !cached.isRecycled) {
-                        val w = min(targetW, cached.width)
-                        val h = max(1, Math.round(w.toFloat() * cached.height / cached.width))
-                        out = Bitmap.createScaledBitmap(cached, w, h, true)
+                    val scaled = synchronized(bitmapLock) {
+                        val cached = bitmaps?.getOrNull(index)
+                        if (cached != null && !cached.isRecycled) {
+                            val w = min(targetW, cached.width)
+                            val h = max(1, Math.round(w.toFloat() * cached.height / cached.width))
+                            Bitmap.createScaledBitmap(cached, w, h, true)
+                        } else {
+                            null
+                        }
+                    }
+                    if (scaled != null) {
+                        out = scaled
                     } else {
                         synchronized(lock) {
                             val rd = renderer
@@ -280,9 +293,13 @@ class QingYuePdfView @JvmOverloads constructor(
         scrollToY(scrollY)
     }
 
-    /** 位图内存预算：按系统给的单进程堆取一半，夹在 16–96 MB。 */
+    /**
+     * 位图内存预算：按系统给的单进程堆取三分之一，夹在 16–64 MB。
+     * 每页 ARGB 位图约 19 MB（1888×2681），原先的 96 MB 预算会同时留住 5 页，
+     * 滚动时还要叠加在渲染的临时位图，在 192 MB heap 的真机上峰值过高。
+     */
     fun setMemoryClass(mb: Int) {
-        cacheBudget = max(16L, min(96L, mb / 2L)) * 1024 * 1024
+        cacheBudget = max(16L, min(64L, mb / 3L)) * 1024 * 1024
         trimCache(max(0, currentPage))
         invalidate()
     }
@@ -877,8 +894,9 @@ class QingYuePdfView @JvmOverloads constructor(
                         bitmapStep?.let { if (index < it.size) it[index] = stepAtRequest }
                         cacheBytes += result.byteCount
                         if (old != null && old !== result) {
-                            // 不 recycle：缩略图线程可能正在读旧图
                             cacheBytes -= old.byteCount
+                            // 旧图已从缓存摘掉；缩略图线程若正在缩放它会和 reclaim 共用 bitmapLock
+                            reclaim(old)
                         }
                         trimCache(index)
                     } else if (result != null) {
@@ -914,10 +932,13 @@ class QingYuePdfView @JvmOverloads constructor(
                 }
             }
             if (victim < 0) return
-            // 不调 recycle()：缩略图线程可能正拿着这个位图做缩放，丢掉引用交给 GC 即可
-            cacheBytes -= bms[victim]?.byteCount ?: 0
+            val victimBmp = bms[victim]
+            cacheBytes -= victimBmp?.byteCount ?: 0
             bms[victim] = null
             bitmapStep?.let { if (victim < it.size) it[victim] = -1 }
+            // 必须显式回收：Java 堆很小（几 MB）时 GC 不会因这些「只丢引用」的位图而启动，
+            // 每页约 19 MB 的 native 位图像素会一直留在进程里（真机上关掉文档后仍残留 140 MB+）。
+            reclaim(victimBmp)
         }
     }
 
@@ -927,10 +948,25 @@ class QingYuePdfView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** 丢掉所有缓存的正文位图（夜间切换 / 转屏 / 换文档 / 关闭时调用）。 */
+    /** 丢掉并回收所有缓存的正文位图（夜间切换 / 转屏 / 换文档 / 关闭时调用）。 */
     private fun recycleBitmaps() {
-        bitmaps?.let { bms -> for (i in bms.indices) bms[i] = null }
+        val bms = bitmaps
+        if (bms != null) {
+            for (i in bms.indices) {
+                val b = bms[i]
+                bms[i] = null
+                reclaim(b)
+            }
+        }
         cacheBytes = 0
+    }
+
+    /** 安全回收一张已不再被缓存引用的位图；和缩略图线程的缩放共用 bitmapLock。 */
+    private fun reclaim(bmp: Bitmap?) {
+        if (bmp == null) return
+        synchronized(bitmapLock) {
+            if (!bmp.isRecycled) runCatching { bmp.recycle() }
+        }
     }
 
     // ------------------------------------------------------------ 文字

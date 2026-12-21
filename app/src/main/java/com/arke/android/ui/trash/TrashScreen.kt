@@ -75,6 +75,7 @@ fun TrashScreen(
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<TrashItem?>(null) }
@@ -114,7 +115,7 @@ fun TrashScreen(
                     Column {
                         Text("回收站", style = MaterialTheme.typography.titleMedium, color = c.ink)
                         Text(
-                            text = "Android/data/com.arke.android/files/ArkeTrash",
+                            text = "Android/data/${context.packageName}/files/ArkeTrash",
                             style = MaterialTheme.typography.labelSmall,
                             color = c.muted,
                             maxLines = 1,

@@ -132,6 +132,8 @@ data class BrowserUiState(
     val indexScanning: Boolean = false,
     val indexScanned: Long = 0,
     val indexLive: Boolean = false,
+    /** 监听器覆盖不全（如系统 inotify 上限用尽），部分文件夹的变化要手动重建索引才能看到。 */
+    val indexPartial: Boolean = false,
     val indexRootsLabel: String = "",
     // ── 标签页 / 双栏 ──
     val tabs: List<TabInfo> = emptyList(),
@@ -985,6 +987,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 indexScanning = status.scanning != null,
                 indexScanned = status.scanning ?: 0L,
                 indexLive = status.live,
+                indexPartial = status.partial,
             )
         }
     }

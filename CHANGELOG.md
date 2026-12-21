@@ -3,6 +3,29 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.9.1] — 2026-12-21
+
+根据 Android 9 真机性能测试报告（20,000 文件目录、全盘搜索、2.6–686 MB PDF）修复的问题。
+
+### 修复
+- **PDF 阅读器退出后内存不回退**（`QingYuePdfView.kt`）：缓存淘汰与关闭时只丢引用、不 `Bitmap.recycle()`，
+  Java 堆只有几 MB 时 GC 不会启动，每页约 19 MB 的 native 位图持续残留（686 MB / 511 页文档滚动峰值约 608 MB，
+  关闭 30 秒后仍约 290 MB）。现在淘汰/替换/关闭/换文档/夜间切换时显式回收位图，
+  与缩略图线程的缩放共用 `bitmapLock`（worker 读缓存位图也在该锁内），可安全回收；
+  位图缓存预算由 `min(96, heap/2)` 收紧为 `min(64, heap/3)`（192 MB heap 设备为 64 MB）。
+- **总览页缩略图泄漏**（`QingYuePdfOverviewView.kt`）：面板关闭/换文档后才返回的缩略图结果直接回收。
+- **目录项重复读取元数据**（`StorageNode.kt`）：`LocalNode` 改为一次 `Os.stat` 读出目录/大小/修改时间并缓存，
+  构造一个 `Entry` 从最多 4 次 stat 降为 1 次，缓解 20,000 项目录在 FUSE 设备上 1.4 秒以上的加载耗时。
+- **回收站路径写死包名**（`TrashScreen.kt`）：副标题改用 `context.packageName`，探针包或其他 applicationId 不再显示错误路径。
+- **索引监听不全的提示**（`BrowserViewModel.kt` / `BrowserScreen.kt`）：读取索引状态里的 `partial`，
+  部分文件夹未实时监听时在索引状态行提示可手动「重建索引」。
+
+### 说明
+- 帧率统计口径（`FrameMetrics.TOTAL_DURATION` 与帧回调数不自洽）属于探针测量问题：
+  59 fps 的窗口里 `window_ms / count ≈ 16.9 ms` 才是真实帧间隔，`TOTAL_DURATION` 是单帧从开始到呈现的延迟
+  （受双/三缓冲流水影响通常 20–40 ms），不能用来判定掉帧；应用侧未做改动。
+- 0.9.1 仅完成编译与打包校验，**尚未在真机复测**；0.9.0 已于 2026-12-21 在 Android 9 设备上完成首轮真机测试。
+
 ## [0.9.0] — 2026-12-20
 
 对外观做系统性重做，对齐原版 Arke 的视觉体系；并把移植自轻阅的 PDF 阅读器界面纳入 Arke 主题。
@@ -151,4 +174,5 @@
 
 ---
 
+[0.9.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.1
 [0.9.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.0

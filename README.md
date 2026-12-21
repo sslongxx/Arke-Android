@@ -9,10 +9,19 @@
 压缩包、文本/Office/EPUB/图片信息等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
 并按原版 Arke 的设计规范（三层底色、语义色、强调色、图标与字体圆角）重做了整套外观。
 
-当前版本：**0.9.0**（毛坯阶段，功能可用但仍在快速迭代）。
+当前版本：**0.9.1**（毛坯阶段，功能可用但仍在快速迭代）。
 下载：[Releases](https://github.com/sslongxx/Arke-Android/releases)（debug 签名 APK）。
 
 ---
+
+## 0.9.1 修复（真机测试反馈）
+
+- **PDF 内存回退**：页面位图缓存淘汰/关闭时显式 `recycle()`（原先只丢引用，GC 不启动导致 native 内存常驻），
+  缓存预算收紧到 64 MB（192 MB heap 设备）；总览页过期缩略图同步回收。
+- **目录加载**：`LocalNode` 一次 `stat` 读出全部属性，2 万项目录从最多 4 次 stat/项降为 1 次。
+- **回收站副标题**改用真实包名；**索引状态**在文件夹未被实时监听（`partial`）时提示可手动重建索引。
+
+完整修复说明见 [CHANGELOG.md](CHANGELOG.md#091--2026-12-21)。
 
 ## 0.9.0 亮点
 
@@ -128,7 +137,7 @@ arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61fe
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-本次发布的调试包在 `dist/arke-android-0.9.0-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
+本次发布的调试包在 `dist/arke-android-0.9.1-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
 
 ### 重新编译 Rust 桥接层
 
@@ -166,7 +175,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 目标系统 | Android 16（API 36） |
 | ABI | arm64-v8a、x86_64 |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.9.0（versionCode 16） |
+| 当前版本 | 0.9.1（versionCode 17） |
 
 - **所有文件访问权限**：Android 11+ 使用 `MANAGE_EXTERNAL_STORAGE`（跳转系统设置页开启）；Android 8–10 申请
   `READ/WRITE_EXTERNAL_STORAGE`。未授权时可先使用应用专属目录，或通过 SAF 授权单个文件夹。
@@ -192,9 +201,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - **已验证（构建与自测）**：`cargo test` 21 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
   `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、241 个 `ic_arke_*` 资源、
   `MANAGE_EXTERNAL_STORAGE` 等权限与 FileProvider。
-- **真机确认**：0.2.0 权限与基本浏览、0.3.0 全盘索引（6914 项）、0.5.4 轻阅 PDF 修复。
+- **真机确认**：0.2.0 权限与基本浏览、0.3.0 全盘索引（6914 项）、0.5.4 轻阅 PDF 修复；
+  0.9.0 于 2026-12-21 在 Android 9 设备（iFLYTEK CB-C6-STU，192 MB heap）完成首轮真机测试：
+  20,000 文件目录加载 1.4–1.6 s、筛选 159 ms、整文件夹回收站 163 ms、四个 2.6–686 MB PDF 可打开与翻页、
+  大目录滚动加权约 57 fps、APK 无 INTERNET 权限；测试报告指出 PDF 退出后内存回退不足、目录项 stat 偏多，已在 0.9.1 修复。
 - **尚未实机走查**：0.4.0 起的视图/缩略图/文件夹记忆、0.5.x 轻阅阅读器其余功能、0.6.0 操作可靠性、
-  0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.0 外观与轻阅主题适配。
+  0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果。
   如遇异常，优先看 `adb logcat`。
 
 ---

@@ -164,6 +164,8 @@ internal fun isTextPreviewable(name: String): Boolean =
 internal fun indexStatusLine(state: BrowserUiState): String = when {
     state.indexScanning && state.indexReady -> "已索引 ${state.indexCount} 项 · 正在更新…"
     state.indexScanning -> "正在建立索引 · 已扫描 ${state.indexScanned} 项"
+    state.indexReady && state.indexPartial ->
+        "已索引 ${state.indexCount} 项 · 部分文件夹未实时监听，新文件可点「重建索引」"
     state.indexReady -> "已索引 ${state.indexCount} 项"
     else -> "索引准备中…"
 }
@@ -1729,14 +1731,15 @@ private fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.9.0（毛坯 · 外观对齐）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.9.1（毛坯 · 外观对齐 / 真机修复）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
-                "外观：对齐原版 Arke 的配色、字体与圆角规范——frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标、线框界面图标与琥珀色文件夹图标。设置页可选浅色 / 深色 / 跟随系统与 10 种强调色。\n" +
+                "0.9.1：根据 Android 9 真机测试修复 PDF 阅读器退出后内存不回退（显式回收页面位图、缩小缓存预算）、目录项重复 stat、回收站路径写死包名等问题。\n" +
+                    "外观：对齐原版 Arke 的配色、字体与圆角规范——frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标、线框界面图标与琥珀色文件夹图标。设置页可选浅色 / 深色 / 跟随系统与 10 种强调色。\n" +
                     "标签页与双栏：顶部标签页条可新建/切换/关闭，每个标签页有自己的位置栈；双栏模式下手机上下分栏、宽屏左右分栏，两栏各自独立浏览/搜索/多选，选区栏可「复制到另栏 / 移到另栏」。\n" +
                     "书签与最近：可收藏当前文件夹、一键回到最近访问的目录；顶栏标题或栏标题的定位按钮可输入路径直接跳转。\n" +
                     "搜索增强：结果与当前目录筛选会高亮命中关键词；记录最近搜索关键词；结果显示所在位置路径。\n" +

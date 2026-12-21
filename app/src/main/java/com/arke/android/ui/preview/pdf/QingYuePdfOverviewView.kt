@@ -199,7 +199,11 @@ class QingYuePdfOverviewView @JvmOverloads constructor(
         val gen = generation
         src.requestThumbnail(index, targetW) { idx, bmp ->
             thumbs.clearLoading(idx)
-            if (gen != generation) return@requestThumbnail // 面板已关或已换文档：结果直接丢掉
+            if (gen != generation) {
+                // 面板已关或已换文档：结果还没交给视图显示，直接回收，别等 GC
+                bmp?.let { runCatching { it.recycle() } }
+                return@requestThumbnail
+            }
             if (bmp == null) return@requestThumbnail // 坏页：保持占位，不反复重试
             thumbs.put(idx, bmp)
             invalidate()
