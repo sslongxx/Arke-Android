@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.arke.android.core.files.SyntaxKind
+import com.arke.android.core.files.TextEdit
+import com.arke.android.core.files.TextEditHistory
+import com.arke.android.core.files.TextSearch
 import com.arke.android.core.files.parseSyntaxSpans
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.ui.theme.ArkeColors
@@ -66,11 +69,26 @@ private const val MAX_HIGHLIGHT_CHARS = 120_000
 /** 停止输入多久后重新高亮。 */
 private const val HIGHLIGHT_DELAY_MS = 160L
 
-/** 编辑界面持有视图的桥：保存时从视图取出当前文本。 */
+/** 编辑界面持有视图的桥：保存、撤销重做、查找替换都经这里转给原生控件。 */
 internal class EditorController {
     internal var view: CodeEditorView? = null
 
     fun currentText(): String = view?.currentText().orEmpty()
+
+    fun undo(): Boolean = view?.undo() ?: false
+
+    fun redo(): Boolean = view?.redo() ?: false
+
+    /** 选中一段文本并滚动到可见位置（不改焦点，避免查找时把输入法焦点抢走）。 */
+    fun selectRange(start: Int, end: Int) {
+        view?.selectRange(start, end)
+    }
+
+    fun replaceRange(start: Int, end: Int, replacement: String): Boolean =
+        view?.replaceRange(start, end, replacement) ?: false
+
+    fun replaceAll(query: String, replacement: String, caseSensitive: Boolean): Int =
+        view?.replaceAll(query, replacement, caseSensitive) ?: 0
 }
 
 /**
@@ -88,6 +106,7 @@ internal class CodeEditorView(
 
     var onEdited: (() -> Unit)? = null
     var onCursor: ((line: Int, column: Int) -> Unit)? = null
+    var onHistoryChanged: ((canUndo: Boolean, canRedo: Boolean) -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val gutterPad = 10f * density
@@ -116,15 +135,30 @@ internal class CodeEditorView(
     private var pendingHighlight: Runnable? = null
     private var focusRequest: Runnable? = null
     private var suppressEdits = false
+    private val history = TextEditHistory()
+    private var applyingEdit = false
+    private var pendingRemoved = ""
     private var gutterDigits = 0
     private var lastRaw: IntArray = IntArray(0)
     private var lastRawLength = 0
 
     private val watcher = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+            pendingRemoved = if (suppressEdits || applyingEdit || s == null) {
+                ""
+            } else {
+                s.subSequence(start, start + count).toString()
+            }
+        }
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             if (suppressEdits) return
+            if (!applyingEdit) {
+                val inserted = s?.subSequence(start, start + count)?.toString().orEmpty()
+                history.record(TextEdit(start, pendingRemoved, inserted))
+                pendingRemoved = ""
+                notifyHistory()
+            }
             onEdited?.invoke()
             gutter.invalidate()
             scheduleHighlight(immediate = false)
@@ -173,6 +207,76 @@ internal class CodeEditorView(
 
     fun currentText(): String = editor.text?.toString().orEmpty()
 
+    fun undo(): Boolean {
+        if (readOnlyMode) return false
+        val inverse = history.undo() ?: return false
+        applyProgrammatic(inverse)
+        notifyHistory()
+        return true
+    }
+
+    fun redo(): Boolean {
+        if (readOnlyMode) return false
+        val edit = history.redo() ?: return false
+        applyProgrammatic(edit)
+        notifyHistory()
+        return true
+    }
+
+    fun selectRange(start: Int, end: Int) {
+        val length = editor.text?.length ?: return
+        val s = start.coerceIn(0, length)
+        val e = end.coerceIn(s, length)
+        editor.setSelection(s, e)
+        editor.bringPointIntoView(e)
+    }
+
+    fun replaceRange(start: Int, end: Int, replacement: String): Boolean {
+        if (readOnlyMode) return false
+        val text = editor.text ?: return false
+        if (start < 0 || end < start || end > text.length) return false
+        val removed = text.subSequence(start, end).toString()
+        applyProgrammatic(TextEdit(start, removed, replacement))
+        history.record(TextEdit(start, removed, replacement))
+        notifyHistory()
+        return true
+    }
+
+    fun replaceAll(query: String, replacement: String, caseSensitive: Boolean): Int {
+        if (readOnlyMode || query.isEmpty()) return 0
+        val before = currentText()
+        val after = TextSearch.replaceAll(before, query, replacement, caseSensitive)
+        if (after == before) return 0
+        val count = TextSearch.countMatches(before, query, caseSensitive)
+        applyProgrammatic(TextEdit(0, before, after))
+        history.record(TextEdit(0, before, after))
+        notifyHistory()
+        return count
+    }
+
+    private fun applyProgrammatic(edit: TextEdit) {
+        val text = editor.text ?: return
+        val start = edit.start.coerceIn(0, text.length)
+        val end = (start + edit.removed.length).coerceAtMost(text.length)
+        applyingEdit = true
+        try {
+            text.replace(start, end, edit.inserted)
+            val caret = (start + edit.inserted.length).coerceIn(0, editor.text?.length ?: 0)
+            editor.setSelection(caret)
+        } finally {
+            applyingEdit = false
+        }
+        applyRaw(IntArray(0), 0)
+        refreshGutterWidth()
+        gutter.invalidate()
+        reportCursor()
+        scheduleHighlight(immediate = true)
+    }
+
+    private fun notifyHistory() {
+        onHistoryChanged?.invoke(history.canUndo, history.canRedo)
+    }
+
     /** 主题切换 / 深浅色变化时刷新配色，已经算好的高亮分词直接换色重套。 */
     fun setPalette(next: EditorPalette) {
         if (next == palette) return
@@ -196,12 +300,15 @@ internal class CodeEditorView(
         highlighter.shutdownNow()
         onEdited = null
         onCursor = null
+        onHistoryChanged = null
     }
 
     private fun load(initial: String) {
         suppressEdits = true
         editor.setText(initial, TextView.BufferType.EDITABLE)
         suppressEdits = false
+        pendingRemoved = ""
+        notifyHistory()
         if (readOnlyMode) {
             editor.setTextIsSelectable(true)
             editor.keyListener = null
@@ -350,16 +457,19 @@ internal fun CodeEditor(
     controller: EditorController,
     onEdited: () -> Unit,
     onCursor: (line: Int, column: Int) -> Unit,
+    onHistoryChanged: (canUndo: Boolean, canRedo: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val latestEdited = rememberUpdatedState(onEdited)
     val latestCursor = rememberUpdatedState(onCursor)
+    val latestHistory = rememberUpdatedState(onHistoryChanged)
     AndroidView(
         modifier = modifier,
         factory = { context ->
             CodeEditorView(context, fileName, text, readOnly, palette).also { view ->
                 view.onEdited = { latestEdited.value() }
                 view.onCursor = { line, column -> latestCursor.value(line, column) }
+                view.onHistoryChanged = { canUndo, canRedo -> latestHistory.value(canUndo, canRedo) }
                 controller.view = view
             }
         },

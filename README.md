@@ -9,10 +9,18 @@
 压缩包、文本/Office/EPUB/图片信息等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
 并按原版 Arke 的设计规范（三层底色、语义色、强调色、图标与字体圆角）重做了整套外观。
 
-当前版本：**0.11.0**（毛坯阶段，功能可用但仍在快速迭代）。
+当前版本：**0.11.1**（毛坯阶段，功能可用但仍在快速迭代）。
 下载：[Releases](https://github.com/sslongxx/Arke-Android/releases)（debug 签名 APK）。
 
 ---
+
+## 0.11.1 亮点（编辑体验）
+
+- **撤销 / 重做**：编辑页工具栏按钮；连续输入与连续退格合并成一步，最多 100 步，超出预算丢弃最旧记录；整篇替换记为单独一步。
+- **查找 / 替换**：纯文本查找（可切换区分大小写）、上一个 / 下一个、替换当前与全部替换；只读文件也能查找；
+  查询停顿后在后台计算，最多 2000 条命中；在正文里打字时不会被查找结果抢走光标。
+- **配置原则**：0.13 之前以功能面补齐为主、实现保持简洁；正则查找、自动缩进、括号配对、自动换行开关、多标签编辑、
+  十六进制与性能对齐放到 0.13 之后统一处理。
 
 ## 0.11.0 亮点（文本 / 代码编辑）
 
@@ -61,7 +69,7 @@
 - **任务面板**：顶栏菜单「任务」与活动任务条；查看进行中 / 最近任务，可取消、清除已完成。
 - **同名冲突**：冲突时任务挂起，对话框在任何页面弹出，同时发高优先级通知；回答后继续，可勾选后续沿用。
 - **中断提示**：应用在任务完成前被关闭时，下次启动提示哪些任务被中断。
-- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项，0.11.0 增至 65 项）。
+- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项，0.11.0 增至 65 项，0.11.1 增至 80 项）。
 
 ## 0.9.1 修复（真机测试反馈）
 
@@ -76,7 +84,7 @@
 
 - **外观对齐原版 Arke**：frame / paper / overlay 三层底色与 ink 透明度层级、10 种随浅/深色校正对比度的强调色、
   跟随系统 / 浅色 / 深色三种主题模式，设置页即时切换并持久化。
-- **图标体系**：242 个随包打包的矢量图标——彩色文件类型图标（按扩展名着色 + 字母徽标）、琥珀色分层文件夹图标、
+- **图标体系**：244 个随包打包的矢量图标——彩色文件类型图标（按扩展名着色 + 字母徽标）、琥珀色分层文件夹图标、
   单色线框界面图标（由上游 SVG 模板按 OKLCH 规则转换，运行时不解析 SVG）。
 - **细节规范**：8dp 卡片细边框、12dp 圆角纸页、12dp 圆角对话框与底部右对齐按钮、选中行强调色淡底、`tnum` 等宽数字。
 - **轻阅 PDF 阅读器主题适配**：从轻阅移植来的阅读界面改为由 Arke 主题驱动——顶/底胶囊、更多面板、
@@ -125,7 +133,8 @@
 - **保存与编码**：本机临时文件替换、SAF 覆盖写入；自动识别 UTF-8 / UTF-8 BOM / UTF-16 LE·BE（含无 BOM）/ GB18030，
   顶栏切换保存编码；只读文件进入只读模式；超过 4 MB 或二进制文件给出说明。
 - **编辑体验**：行号、等宽字体、语法高亮（注释 / 字符串 / 数字 / 关键字）、光标行列、已修改标记、
-  未保存返回确认；关闭自动换行；超长文本（12 万字符 / 4000 分词以上）自动关闭高亮。
+  未保存返回确认；撤销 / 重做（连续输入合并、最多 100 步）；纯文本查找 / 替换（区分大小写、替换当前 / 全部）；
+  关闭自动换行（无开关）；超长文本（12 万字符 / 4000 分词以上）自动关闭高亮。
 - **编辑保护**：卷被拔出、权限被收回时自动关闭对应编辑页。
 
 ### 预览与阅读
@@ -174,14 +183,16 @@ app/                             Kotlin + Jetpack Compose
                                  音视频（MediaPreviews）、系统 PDF（PdfPreview）、
                                  RAW/SVG（SpecialPreviews）、压缩包（ArchiveScreen）
   ui/preview/pdf/                轻阅版 PDF 阅读器（渲染、手势、总览、书签、夜间滤镜、界面壳）
-  ui/editor/                     文本 / 代码编辑器：EditText 承载输入 + 行号侧栏 + 语法高亮（CodeEditorView）、编辑页（EditorScreen）
+  ui/editor/                     文本 / 代码编辑器：EditText 承载输入 + 行号侧栏 + 语法高亮（CodeEditorView）、
+                                 编辑页（EditorScreen）、查找 / 替换面板（FindReplacePanel）
   ui/trash/                      回收站页面
   ui/tasks/                      任务面板与活动任务条
   core/storage/                  StorageModels（Entry / Place / 结果模型）、StorageRepository、StorageNode、
                                  StorageVolumes（卷枚举与热插拔监听）、VolumeRoots（卷根/路径解析纯函数）、
                                  NodeIo、Trash、AllFilesAccess
   core/files/                    文件名/类型/排序筛选、搜索词解析（SearchQuery）、批量重命名、属性检查、ZipCreator、
-                                 文本编解码（TextCodec）、语法分词解析（SyntaxTokens）、文本读写（TextFileStore）
+                                 文本编解码（TextCodec）、语法分词解析（SyntaxTokens）、文本读写（TextFileStore）、
+                                 查找替换（TextSearch）、撤销重做栈（TextEditHistory）
   core/prefs/                    应用设置、每文件夹视图记忆、书签与最近、会话状态（SessionStore）
   core/index/                    后台索引任务（WorkManager CoroutineWorker）
   core/media/                    缩略图解码与缓存
@@ -226,7 +237,7 @@ arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61fe
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-本次发布的调试包在 `dist/arke-android-0.11.0-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
+本次发布的调试包在 `dist/arke-android-0.11.1-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
 
 ### 重新编译 Rust 桥接层
 
@@ -241,7 +252,7 @@ export ANDROID_NDK_HOME=/path/to/android-ndk
 ### 单元测试
 
 ```bash
-./gradlew :app:testDebugUnitTest   # Kotlin 65 项
+./gradlew :app:testDebugUnitTest   # Kotlin 80 项
 cd rust && cargo test              # Rust 27 项（不依赖 Android）
 ```
 
@@ -265,7 +276,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 目标系统 | Android 16（API 36） |
 | ABI | arm64-v8a、x86_64 |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.11.0（versionCode 22） |
+| 当前版本 | 0.11.1（versionCode 23） |
 
 - **所有文件访问权限**：Android 11+ 使用 `MANAGE_EXTERNAL_STORAGE`（跳转系统设置页开启）；Android 8–10 申请
   `READ/WRITE_EXTERNAL_STORAGE`。未授权时可先使用应用专属目录，或通过 SAF 授权单个文件夹。
@@ -290,8 +301,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 已验证 / 未验证
 
-- **已验证（构建与自测）**：`cargo test` 27 项通过；Kotlin 单元测试 65 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（25 个 JNI 符号）；
-  `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、242 个 `ic_arke_*` 资源、
+- **已验证（构建与自测）**：`cargo test` 27 项通过；Kotlin 单元测试 80 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（25 个 JNI 符号）；
+  `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、244 个 `ic_arke_*` 资源、
   `MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider，
   以及 `MainActivity` 的 VIEW（content/file）、SEND、SEND_MULTIPLE 意图过滤器、`singleTask` 与 WorkManager 的合并清单组件。
 - **真机确认**：0.2.0 权限与基本浏览、0.3.0 全盘索引（6914 项）、0.5.4 轻阅 PDF 修复；
@@ -301,7 +312,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - **尚未实机走查**：0.4.0 起的视图/缩略图/文件夹记忆、0.5.x 轻阅阅读器其余功能、0.6.0 操作可靠性、
   0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果、0.10.0 的后台任务与通知、
   0.10.1 的分享接收 / 打开方式 / 桌面快捷方式、0.10.2 的 SD 卡 / U 盘热插拔（需要可移除存储设备）、
-  0.10.3 的权限回收 / 会话恢复 / 后台索引 / 横屏与折叠屏布局、0.11.0 的文本 / 代码编辑（输入、编码切换、保存、只读与大文件提示）。
+  0.10.3 的权限回收 / 会话恢复 / 后台索引 / 横屏与折叠屏布局、0.11.0 的文本 / 代码编辑（输入、编码切换、保存、只读与大文件提示）、0.11.1 的撤销 / 重做与查找替换。
   如遇异常，优先看 `adb logcat`。
 
 ---
@@ -331,7 +342,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - **生命周期**：会话只恢复标签页 / 路径 / 选中项 / 双栏 / 隐藏文件开关，不恢复搜索状态、弹窗与预览；
   权限回收靠回到前台或重新打开时检查（系统收回权限时可能直接杀进程，此时以重启后的状态为准）；
   后台索引由 WorkManager 调度，省电模式 / Doze 下可能延后，且合并清单会带入 WorkManager 的 `WAKE_LOCK` / `RECEIVE_BOOT_COMPLETED` / `ACCESS_NETWORK_STATE`。
-- **文本编辑**：暂不支持撤销 / 重做、查找替换、自动缩进、括号配对与自动换行开关（计划 0.11.1）；编辑内容不参与会话恢复，
+- **文本编辑**：查找替换只支持纯文本字面匹配、不支持正则，只选中当前命中、不做全文高亮底色；暂不支持自动缩进、括号配对、
+  自动换行开关、多标签编辑与十六进制编辑（0.13 之后统一打磨）；撤销 / 重做只在本次编辑页内有效（最多 100 步、40 万字符预算，
+  关闭即清空），撤销回到原文后「已修改」标记仍保留；编辑内容不参与会话恢复，
   编辑中进程被回收会丢失未保存修改；超过 4 MB 不进编辑器，超过 12 万字符或 4000 个分词关闭语法高亮；
   本机保存依赖同目录临时文件替换（个别只读挂载点会失败并直接写回），SAF 不具备原子替换；非 UTF-8 / UTF-16 / GB18030 的旧代码页
   （Big5、Shift-JIS 等）会被判为无法识别而拒绝编辑。
@@ -344,12 +357,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 「安卓底座」已交付：0.10.0 任务中心 + 前台服务 + 测试/CI，0.10.1 分享 / 打开方式 / 桌面固定文件夹 + 结构整理，
 0.10.2 SD 卡 / U 盘热插拔，0.10.3 权限回收检测 / 会话恢复 / WorkManager 后台索引 / 宽屏与横屏走查。
-0.11.0 交付文本 / 代码编辑骨架（就地保存、编码识别与切换、行号、语法高亮）。后续：
+0.11.0 交付文本 / 代码编辑骨架（就地保存、编码识别与切换、行号、语法高亮），0.11.1 补上精简版编辑体验
+（撤销 / 重做、纯文本查找替换）。按「先补齐功能面、0.13 之后再做性能与深度对齐」的节奏，后续：
 
-1. **编辑体验（0.11.1）**：撤销 / 重做、查找替换、自动缩进、括号配对、自动换行开关。
-2. **压缩包深度**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
-3. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
-4. **打磨**：EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、多语言、应用内许可页、Kotlin 测试继续补齐。
+1. **压缩包深度（0.12.0）**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
+2. **网络位置（0.13.0）**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
+3. **0.13 之后统一打磨**：正则查找、自动缩进、括号配对、自动换行开关、多标签 / 十六进制、性能与体验对齐原版；
+   EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、多语言、应用内许可页、Kotlin 测试继续补齐。
 
 ---
 

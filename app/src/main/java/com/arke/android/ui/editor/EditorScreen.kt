@@ -4,8 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -43,6 +45,8 @@ import com.arke.android.R
 import com.arke.android.core.files.TextCodec
 import com.arke.android.core.files.TextDecode
 import com.arke.android.core.files.TextEncoding
+import com.arke.android.core.files.TextMatch
+import com.arke.android.core.files.TextSearch
 import com.arke.android.core.files.TextFileStore
 import com.arke.android.core.storage.Entry
 import com.arke.android.ui.theme.Arke
@@ -52,6 +56,7 @@ import com.arke.android.ui.theme.ArkeSecondaryButton
 import com.arke.android.ui.theme.ArkeTextButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,6 +104,18 @@ fun EditorScreen(
     var cursorColumn by remember(entry.node.key) { mutableStateOf(1) }
     var showEncodingMenu by remember { mutableStateOf(false) }
     var showLeaveDialog by remember { mutableStateOf(false) }
+    var canUndo by remember(entry.node.key) { mutableStateOf(false) }
+    var canRedo by remember(entry.node.key) { mutableStateOf(false) }
+    var showFind by remember(entry.node.key) { mutableStateOf(false) }
+    var findQuery by remember(entry.node.key) { mutableStateOf("") }
+    var replaceQuery by remember(entry.node.key) { mutableStateOf("") }
+    var caseSensitive by remember(entry.node.key) { mutableStateOf(true) }
+    var matches by remember(entry.node.key) { mutableStateOf<List<TextMatch>>(emptyList()) }
+    var matchIndex by remember(entry.node.key) { mutableStateOf(0) }
+    var textVersion by remember(entry.node.key) { mutableStateOf(0) }
+    // 只有查询词 / 大小写变化、重新打开面板、或点了替换之后才主动跳到命中，
+    // 面板开着时在正文里继续打字不能被查找结果把光标抢走。
+    var pendingJump by remember(entry.node.key) { mutableStateOf(false) }
 
     val ready = phase as? EditorPhase.Ready
     val readOnly = ready?.readOnly ?: true
@@ -118,6 +135,39 @@ fun EditorScreen(
             if (err is CancellationException) throw err
             phase = EditorPhase.Failed(err.message ?: err.javaClass.simpleName)
         }
+    }
+
+    // 查找结果：输入停顿片刻后再算，避免在每个按键上都扫整篇文本；结果有上限。
+    LaunchedEffect(showFind, findQuery, caseSensitive, textVersion, ready != null) {
+        if (!showFind || findQuery.isEmpty() || phase !is EditorPhase.Ready) {
+            matches = emptyList()
+            return@LaunchedEffect
+        }
+        delay(120)
+        val snapshot = controller.currentText()
+        val found = withContext(Dispatchers.Default) {
+            TextSearch.findAll(snapshot, findQuery, caseSensitive)
+        }
+        matches = found
+        if (found.isEmpty()) {
+            matchIndex = 0
+            pendingJump = false
+        } else {
+            val safe = matchIndex.coerceIn(0, found.size - 1)
+            matchIndex = safe
+            if (pendingJump) {
+                pendingJump = false
+                controller.selectRange(found[safe].start, found[safe].end)
+            }
+        }
+    }
+
+    fun selectMatch(next: Int) {
+        if (matches.isEmpty()) return
+        val size = matches.size
+        val index = ((next % size) + size) % size
+        matchIndex = index
+        controller.selectRange(matches[index].start, matches[index].end)
     }
 
     fun startSave(onSaved: (() -> Unit)? = null) {
@@ -157,7 +207,9 @@ fun EditorScreen(
     val requestClose: () -> Unit = {
         if (dirty) showLeaveDialog = true else onClose()
     }
-    BackHandler(onBack = requestClose)
+    BackHandler {
+        if (showFind) showFind = false else requestClose()
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -272,33 +324,94 @@ fun EditorScreen(
             )
         },
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding(),
         ) {
-            when (val current = phase) {
-                EditorPhase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = c.signal)
-                }
+            if (ready != null) {
+                EditorToolbar(
+                    canUndo = canUndo && !readOnly,
+                    canRedo = canRedo && !readOnly,
+                    findOpen = showFind,
+                    onUndo = { controller.undo() },
+                    onRedo = { controller.redo() },
+                    onToggleFind = {
+                        showFind = !showFind
+                        if (showFind) pendingJump = true
+                    },
+                )
+            }
+            if (ready != null && showFind) {
+                FindReplacePanel(
+                    query = findQuery,
+                    onQueryChange = {
+                        findQuery = it
+                        matchIndex = 0
+                        pendingJump = true
+                    },
+                    replacement = replaceQuery,
+                    onReplacementChange = { replaceQuery = it },
+                    caseSensitive = caseSensitive,
+                    onCaseSensitiveChange = {
+                        caseSensitive = it
+                        matchIndex = 0
+                        pendingJump = true
+                    },
+                    matchCount = matches.size,
+                    matchIndex = matchIndex,
+                    readOnly = readOnly,
+                    onPrev = { selectMatch(matchIndex - 1) },
+                    onNext = { selectMatch(matchIndex + 1) },
+                    onReplace = {
+                        val target = matches.getOrNull(matchIndex)
+                        if (target != null && controller.replaceRange(target.start, target.end, replaceQuery)) {
+                            pendingJump = true
+                            textVersion++
+                        }
+                    },
+                    onReplaceAll = {
+                        val count = controller.replaceAll(findQuery, replaceQuery, caseSensitive)
+                        if (count > 0) {
+                            pendingJump = true
+                            textVersion++
+                            scope.launch { snackbarHostState.showSnackbar("已替换 $count 处") }
+                        }
+                    },
+                    onClose = { showFind = false },
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                when (val current = phase) {
+                    EditorPhase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = c.signal)
+                    }
 
-                is EditorPhase.Failed -> EditorFailed(current.message, onClose = onClose)
+                    is EditorPhase.Failed -> EditorFailed(current.message, onClose = onClose)
 
-                is EditorPhase.Ready -> key(entry.node.key) {
-                    CodeEditor(
-                        fileName = entry.name,
-                        text = current.text,
-                        readOnly = current.readOnly,
-                        palette = palette,
-                        controller = controller,
-                        onEdited = { textEdited = true },
-                        onCursor = { line, column ->
-                            cursorLine = line
-                            cursorColumn = column
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    is EditorPhase.Ready -> key(entry.node.key) {
+                        CodeEditor(
+                            fileName = entry.name,
+                            text = current.text,
+                            readOnly = current.readOnly,
+                            palette = palette,
+                            controller = controller,
+                            onEdited = {
+                                textEdited = true
+                                textVersion++
+                            },
+                            onCursor = { line, column ->
+                                cursorLine = line
+                                cursorColumn = column
+                            },
+                            onHistoryChanged = { undoable, redoable ->
+                                canUndo = undoable
+                                canRedo = redoable
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -330,6 +443,70 @@ fun EditorScreen(
                     },
                 )
             },
+        )
+    }
+}
+
+@Composable
+private fun EditorToolbar(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    findOpen: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onToggleFind: () -> Unit,
+) {
+    val c = Arke.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        EditorToolbarButton(
+            icon = R.drawable.ic_arke_undo,
+            label = "撤销",
+            enabled = canUndo,
+            active = false,
+            onClick = onUndo,
+        )
+        EditorToolbarButton(
+            icon = R.drawable.ic_arke_redo,
+            label = "重做",
+            enabled = canRedo,
+            active = false,
+            onClick = onRedo,
+        )
+        EditorToolbarButton(
+            icon = R.drawable.ic_arke_search,
+            label = "查找与替换",
+            enabled = true,
+            active = findOpen,
+            onClick = onToggleFind,
+        )
+    }
+}
+
+@Composable
+private fun EditorToolbarButton(
+    icon: Int,
+    label: String,
+    enabled: Boolean,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = Arke.colors
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = label,
+            tint = when {
+                !enabled -> c.disabled
+                active -> c.signal
+                else -> c.ink
+            },
+            modifier = Modifier.size(20.dp),
         )
     }
 }
