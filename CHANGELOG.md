@@ -3,6 +3,28 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.10.2] — 2026-12-21
+
+「安卓底座」第三步（一）：SD 卡 / U 盘热插拔监听。
+
+### 新增
+- **可移除卷监听**（`core/storage/StorageVolumes.kt`）：`StorageWatcher` 在 Android 11+ 注册
+  `StorageManager.registerStorageVolumeCallback`，同时为所有版本挂动态广播（`MEDIA_MOUNTED` / `UNMOUNTED` /
+  `EJECT` / `REMOVED` / `BAD_REMOVAL` / `UNMOUNTABLE`）兜底；收到信号后延迟 300 ms 在后台线程重新取已挂载可移除卷快照，
+  与上次快照做差集（`VolumeDiff`），只有变化才通知，避免系统连发多个广播造成重复提示。
+- **挂载提示与刷新**：插入 SD 卡 / U 盘时提示「已挂载「…」」，停在「存储位置」页的标签与栏自动刷新出新卷；
+  已授权「所有文件访问」时按新的卷列表重启全盘索引。
+- **拔出保护**：正在浏览被拔出卷上的目录时，沿位置栈退回该卷外的上一位置（没有则回「存储位置」），
+  提示「已移除，已退回上一位置」；仅出现在更早历史位置里的该卷条目被悄悄摘掉；正在预览该卷上的文件时自动关闭预览；
+  停在「存储位置」页的栏同步刷新去掉该卷。
+- 可移除卷枚举统一到 `StorageVolumes.mounted()`：`StorageRepository` 的存储位置页、位置文字、路径跳转、索引根目录共用同一份来源。
+- 单元测试增至 34 项（新增卷差异、路径归属判断、位置栈清理）。
+
+### 说明
+- 卷监听在 ViewModel 生命周期内有效（应用进程存活期间）；应用被杀后重新打开会按当前卷重新取快照。
+- 正在进行中的复制 / 移动 / 解压任务遇到卷拔出会按项失败并在任务面板报告，不会自动重试。
+- 仅完成编译、打包与单元测试校验，**尚未真机走验**。
+
 ## [0.10.1] — 2026-12-21
 
 「安卓底座」第二步：接入 Android 系统入口（分享、打开方式、桌面快捷方式），并整理项目结构。
@@ -230,6 +252,7 @@
 
 ---
 
+[0.10.2]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.2
 [0.10.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.1
 [0.10.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.0
 [0.9.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.1

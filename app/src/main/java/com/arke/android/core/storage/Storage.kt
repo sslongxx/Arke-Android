@@ -6,12 +6,9 @@ import com.arke.android.core.media.*
 
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.StatFs
-import android.os.storage.StorageManager
 import android.text.format.Formatter
-import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
@@ -552,26 +549,8 @@ class StorageRepository(private val context: Context) {
     private fun primaryStorage(): File =
         @Suppress("DEPRECATION") Environment.getExternalStorageDirectory()
 
-    private fun removableVolumes(): List<Pair<String, File>> {
-        val primaryPath = primaryStorage().absolutePath
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val sm = ContextCompat.getSystemService(context, StorageManager::class.java) ?: return emptyList()
-            return sm.storageVolumes.mapNotNull { v ->
-                if (v.isPrimary) return@mapNotNull null
-                if (v.state != Environment.MEDIA_MOUNTED) return@mapNotNull null
-                val dir = v.directory ?: return@mapNotNull null
-                if (dir.absolutePath == primaryPath) return@mapNotNull null
-                (v.getDescription(context)?.takeIf { it.isNotBlank() } ?: "可移除存储") to dir
-            }
-        }
-        // Android 8–10：从应用的外部目录反推可移除卷的根路径
-        return context.getExternalFilesDirs(null)
-            .filterNotNull()
-            .map { it.absolutePath.substringBefore("/Android/data") }
-            .filter { it.isNotEmpty() && it != primaryPath && File(it).exists() }
-            .distinct()
-            .map { "可移除存储" to File(it) }
-    }
+    private fun removableVolumes(): List<Pair<String, File>> =
+        StorageVolumes.mounted(context).map { it.label to File(it.path) }
 
     private fun volumeSubtitle(dir: File, removable: Boolean): String {
         val stat = runCatching { StatFs(dir.absolutePath) }.getOrNull()

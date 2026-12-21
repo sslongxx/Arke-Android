@@ -301,13 +301,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.10.1（毛坯 · 系统集成）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.10.2（毛坯 · 存储热插拔）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.10.2：SD 卡 / U 盘热插拔——插入时提示并自动出现在「存储位置」页；正在浏览该卷时被拔出会自动退回上一位置，正在预览该卷上的文件会关闭预览；已授权时按新卷列表重启全盘索引。\n" +
                 "0.10.1：系统集成——其他应用可把文件/文本「分享」给 Arke（保存到 下载/Arke，走任务中心）；在系统「打开方式」里可选 Arke 打开文件（可预览的类型直接预览，其余保存或定位）；长按菜单可把当前文件夹固定成桌面快捷方式。\n" +
                 "0.10.0：复制 / 移动 / 删除 / 压缩 / 解压交给应用级任务中心与前台服务——切后台、锁屏也能继续，通知栏显示进度并可取消；同名冲突在任意页面弹出或从通知进入处理；任务面板汇总进行中与最近任务；应用被关闭时未完成的任务下次启动会提示。加入 GitHub Actions 与 Kotlin 单元测试。\n" +
                 "0.9.1：根据 Android 9 真机测试修复 PDF 阅读器退出后内存不回退（显式回收页面位图、缩小缓存预算）、目录项重复 stat、回收站路径写死包名等问题。\n" +

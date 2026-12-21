@@ -31,6 +31,10 @@ import com.arke.android.core.files.SortColumn
 import com.arke.android.core.files.SortOrder
 import com.arke.android.core.storage.StorageNode
 import com.arke.android.core.storage.StorageRepository
+import com.arke.android.core.storage.StorageWatcher
+import com.arke.android.core.storage.VolumeChange
+import com.arke.android.core.storage.isPathUnder
+import com.arke.android.core.storage.pruneVolumeFromStack
 import com.arke.android.core.media.Thumbnails
 import com.arke.android.core.prefs.ViewMode
 import com.arke.android.core.files.ZipCreator
@@ -148,10 +152,12 @@ data class BrowserUiState(
     val searchHistory: List<String> = emptyList(),
 )
 
-/** 系统入口（外部分享、用 Arke 打开、桌面快捷方式）触发的界面动作，由根界面消费。 */
+/** 系统入口（外部分享、用 Arke 打开、桌面快捷方式）与存储卷变化触发的界面动作，由根界面消费。 */
 sealed interface SystemUiEvent {
     data class ShowFolder(val path: String) : SystemUiEvent
     data class ShowPreview(val entry: Entry) : SystemUiEvent
+    /** 可移除卷被移除：根界面用它关闭正在预览该卷文件的预览页。 */
+    data class VolumeDetached(val rootPath: String, val label: String) : SystemUiEvent
 }
 
 /** 一个栏的运行时：位置栈、状态流与各类后台任务。 */
@@ -192,6 +198,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     @Volatile
     private var lastUndo: UndoOp? = null
     private val taskManager = TaskManager.get(application.applicationContext)
+    private val storageWatcher = StorageWatcher(application.applicationContext) { changes ->
+        onVolumesChanged(changes)
+    }
     /** 系统入口的界面事件：Channel 会缓存到根界面开始收集为止（冷启动时 Intent 先于组合到达）。 */
     private val _systemEvents = Channel<SystemUiEvent>(Channel.BUFFERED)
     val systemEvents = _systemEvents.receiveAsFlow()
@@ -227,9 +236,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         refresh(first.id)
         ensureIndex()
         startIndexPolling()
+        storageWatcher.start()
         viewModelScope.launch {
             taskManager.events.collect { event -> onTaskFinished(event) }
         }
+    }
+
+    override fun onCleared() {
+        storageWatcher.stop()
+        super.onCleared()
     }
 
     /** 首次启动时放一份示例 Markdown，用来验证 Rust 预览管线。 */
@@ -954,6 +969,73 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+    }
+
+    // ───────────── SD 卡 / U 盘热插拔 ─────────────
+
+    /**
+     * 可移除卷挂载状态变化：
+     *  - 挂载：刷新正在显示「存储位置」的栏，让新卷出现；已授权时按新的卷列表重启索引。
+     *  - 移除：停留在该卷上的栏沿位置栈退回卷外最近的位置（没有就回「存储位置」），
+     *    显示位置页的栏刷新以去掉该卷；通知根界面关闭该卷上的预览；已授权时重启索引。
+     */
+    private fun onVolumesChanged(changes: List<VolumeChange>) {
+        val notes = mutableListOf<String>()
+        var indexDirty = false
+        for (change in changes) {
+            when (change) {
+                is VolumeChange.Mounted -> {
+                    notes += "已挂载「${change.volume.label}」"
+                    refreshVolumePlaces()
+                    indexDirty = true
+                }
+
+                is VolumeChange.Unmounted -> {
+                    val root = change.volume.path
+                    var left = 0
+                    for (paneId in panes.keys.toList()) {
+                        val rt = panes[paneId] ?: continue
+                        val top = rt.backStack.lastOrNull()
+                        val before = rt.backStack.toList()
+                        val after = pruneVolumeFromStack(before, root)
+                        if (after !== before) {
+                            rt.backStack.clear()
+                            rt.backStack.addAll(after)
+                        }
+                        if (onVolume(top, root)) {
+                            clearSearchState(paneId)
+                            refresh(paneId)
+                            left++
+                        } else if (top == Place.Volumes) {
+                            refresh(paneId)
+                        }
+                    }
+                    notes += if (left > 0) {
+                        "「${change.volume.label}」已移除，已退回上一位置"
+                    } else {
+                        "「${change.volume.label}」已移除"
+                    }
+                    _systemEvents.trySend(SystemUiEvent.VolumeDetached(root, change.volume.label))
+                    indexDirty = true
+                }
+            }
+        }
+        if (indexDirty && _state.value.permissionGranted) ensureIndex()
+        if (notes.isNotEmpty()) {
+            _state.update { it.copy(message = notes.joinToString("；"), canUndo = false) }
+        }
+    }
+
+    /** 所有当前停在「存储位置」页的栏都刷新一次（卷增删后页面内容变化）。 */
+    private fun refreshVolumePlaces() {
+        panes.entries
+            .filter { it.value.backStack.lastOrNull() == Place.Volumes }
+            .forEach { refresh(it.key) }
+    }
+
+    private fun onVolume(place: Place?, root: String): Boolean {
+        val node = (place as? Place.Folder)?.node as? LocalNode ?: return false
+        return isPathUnder(node.file.absolutePath, root)
     }
 
     // ───────────── 全盘索引 ─────────────

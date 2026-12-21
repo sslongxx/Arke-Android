@@ -9,10 +9,18 @@
 压缩包、文本/Office/EPUB/图片信息等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
 并按原版 Arke 的设计规范（三层底色、语义色、强调色、图标与字体圆角）重做了整套外观。
 
-当前版本：**0.10.1**（毛坯阶段，功能可用但仍在快速迭代）。
+当前版本：**0.10.2**（毛坯阶段，功能可用但仍在快速迭代）。
 下载：[Releases](https://github.com/sslongxx/Arke-Android/releases)（debug 签名 APK）。
 
 ---
+
+## 0.10.2 亮点（SD 卡 / U 盘热插拔）
+
+- **自动发现与提示**：插入或拔出 SD 卡 / U 盘时自动识别（Android 11+ 走 `StorageManager` 卷回调，全版本叠加动态广播兜底，
+  300 ms 防抖 + 快照比对去重），提示「已挂载 / 已移除「SD 卡」」；停在「存储位置」页的标签页和栏自动刷新。
+- **安全退回**：正在浏览被拔出的卷上的目录时，自动退回该卷外的上一位置（没有则回「存储位置」）；
+  正在预览该卷上的文件时自动关闭预览；其他标签页 / 双栏不受影响。
+- **索引联动**：已授权「所有文件访问」时，卷变化后按新的卷列表重启全盘索引，刚插入的卡马上能搜到。
 
 ## 0.10.1 亮点（系统集成）
 
@@ -58,7 +66,7 @@
 ## 功能特性
 
 ### 浏览与组织
-- **存储位置首页**：内部存储、可移除 SD 卡（Android 11+ 用 `StorageManager` 发现）、应用专属目录，带容量副标题。
+- **存储位置首页**：内部存储、可移除 SD 卡 / U 盘（Android 11+ 用 `StorageManager` 发现，支持热插拔自动增删与提示）、应用专属目录，带容量副标题。
 - **目录浏览**：本机路径（`File`）与 SAF 授权目录统一在 `StorageNode` 后面；路径副标题、回首页、隐藏文件开关。
 - **多标签页与双栏**：标签条可新建 / 切换 / 关闭；手机上下分栏、宽屏（≥ 600dp）左右分栏；
   两栏各自独立浏览 / 搜索 / 多选，支持「复制到另栏 / 移到另栏」，点栏标题切换活动栏。
@@ -121,7 +129,7 @@ app/                             Kotlin + Jetpack Compose
   ui/preview/pdf/                轻阅版 PDF 阅读器（渲染、手势、总览、书签、夜间滤镜、界面壳）
   ui/trash/                      回收站页面
   ui/tasks/                      任务面板与活动任务条
-  core/storage/                  StorageNode（本机/SAF）、StorageRepository、NodeIo、Trash、AllFilesAccess
+  core/storage/                  StorageNode（本机/SAF）、StorageRepository、StorageVolumes（卷枚举与热插拔监听）、NodeIo、Trash、AllFilesAccess
   core/files/                    文件名/类型/排序筛选、批量重命名、属性检查、ZipCreator
   core/prefs/                    应用设置、每文件夹视图记忆、书签与最近
   core/media/                    缩略图解码与缓存
@@ -165,7 +173,7 @@ arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61fe
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-本次发布的调试包在 `dist/arke-android-0.10.1-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
+本次发布的调试包在 `dist/arke-android-0.10.2-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
 
 ### 重新编译 Rust 桥接层
 
@@ -180,7 +188,7 @@ export ANDROID_NDK_HOME=/path/to/android-ndk
 ### 单元测试
 
 ```bash
-./gradlew :app:testDebugUnitTest   # Kotlin 27 项
+./gradlew :app:testDebugUnitTest   # Kotlin 34 项
 cd rust && cargo test              # Rust 21 项（不依赖 Android）
 ```
 
@@ -204,7 +212,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 目标系统 | Android 16（API 36） |
 | ABI | arm64-v8a、x86_64 |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.10.1（versionCode 19） |
+| 当前版本 | 0.10.2（versionCode 20） |
 
 - **所有文件访问权限**：Android 11+ 使用 `MANAGE_EXTERNAL_STORAGE`（跳转系统设置页开启）；Android 8–10 申请
   `READ/WRITE_EXTERNAL_STORAGE`。未授权时可先使用应用专属目录，或通过 SAF 授权单个文件夹。
@@ -229,7 +237,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 已验证 / 未验证
 
-- **已验证（构建与自测）**：`cargo test` 21 项通过；Kotlin 单元测试 27 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
+- **已验证（构建与自测）**：`cargo test` 21 项通过；Kotlin 单元测试 34 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
   `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、241 个 `ic_arke_*` 资源、
   `MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider，
   以及 `MainActivity` 的 VIEW（content/file）、SEND、SEND_MULTIPLE 意图过滤器与 `singleTask`。
@@ -239,7 +247,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   大目录滚动加权约 57 fps、APK 无 INTERNET 权限；测试报告指出 PDF 退出后内存回退不足、目录项 stat 偏多，已在 0.9.1 修复。
 - **尚未实机走查**：0.4.0 起的视图/缩略图/文件夹记忆、0.5.x 轻阅阅读器其余功能、0.6.0 操作可靠性、
   0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果、0.10.0 的后台任务与通知、
-  0.10.1 的分享接收 / 打开方式 / 桌面快捷方式。
+  0.10.1 的分享接收 / 打开方式 / 桌面快捷方式、0.10.2 的 SD 卡 / U 盘热插拔（需要可移除存储设备）。
   如遇异常，优先看 `adb logcat`。
 
 ---
@@ -261,6 +269,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   压缩只支持 zip、固定解压到同名文件夹；回收站在应用私有目录，卸载即清空。
 - **后台任务**：任务串行执行；应用被强制结束（划掉最近任务 / 系统杀进程）后不会续跑，下次启动只提示中断；
   等待同名冲突时会一直占用队列直到回答或取消。
+- **热插拔**：卷监听只在应用进程存活时生效；SAF 授权的目录不跟踪物理卷，书签 / 最近里指向已拔出卷的路径不会自动清理
+  （点开会提示位置不存在）；Android 8–10 上卷名统一显示为「可移除存储」；复制 / 移动 / 解压进行中拔卡会按项失败并在任务面板报告，不会自动重试。
 - **系统集成**：只支持把本机文件夹固定到桌面，SAF 授权文件夹不支持；桌面是否弹确认框取决于 launcher；
   「用 Arke 打开」只直接预览内置支持的类型（其余保存到接收目录或定位到文件夹）；外部文件夹 URI（`vnd.android.document/directory`）
   暂不支持直接打开；不支持的类型不会转交给其他应用，需要先在 Arke 中「用其他应用打开」。
@@ -271,9 +281,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 路线图
 
-0.10.0 已交付「安卓底座」第一步（任务中心 + 前台服务 + 测试/CI），0.10.1 交付第二步（分享 / 打开方式 / 桌面固定文件夹 + 结构整理）。后续：
+0.10.0 已交付「安卓底座」第一步（任务中心 + 前台服务 + 测试/CI），0.10.1 交付第二步（分享 / 打开方式 / 桌面固定文件夹 + 结构整理），
+0.10.2 先补上 SD 卡 / U 盘热插拔监听。后续：
 
-1. **0.10.2 存储与生命周期**：SD 卡与 U 盘热插拔监听与提示、权限回收检测、标签/路径/选择状态恢复、平板/折叠屏/横屏走查、索引后台化（WorkManager）。
+1. **0.10.3 存储与生命周期其余项**：权限回收检测、标签/路径/选择状态恢复、平板/折叠屏/横屏走查、索引后台化（WorkManager）。
 2. **文本 / 代码编辑**：就地保存、编码检测与切换、撤销重做、查找替换、行号（复用 `arke-formats::highlight`）。
 3. **压缩包深度**：RAR / tar.xz / bz2 / zst、密码输入、解压到自选目录、zip 内增删改名。
 4. **网络位置**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。

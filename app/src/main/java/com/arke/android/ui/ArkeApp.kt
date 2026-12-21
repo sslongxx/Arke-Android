@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arke.android.core.prefs.AppSettings
 import com.arke.android.core.storage.Entry
+import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.isPathUnder
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskStatus
 import com.arke.android.ui.browser.BrowserScreen
@@ -58,15 +60,31 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
         if (panelRequest > 0) showTasks = true
     }
 
-    // 外部分享 / 用 Arke 打开 / 桌面快捷方式：收起别的页面，切到浏览器或预览。
+    // 外部分享 / 用 Arke 打开 / 桌面快捷方式：收起别的页面，切到浏览器或预览；
+    // 存储卷被移除时，若正在预览该卷上的文件则关掉预览（浏览页由 ViewModel 退回上一位置并提示）。
     LaunchedEffect(viewModel) {
         viewModel.systemEvents.collect { event ->
-            showTrash = false
-            showSettings = false
-            showTasks = false
             when (event) {
-                is SystemUiEvent.ShowFolder -> previewEntry = null
-                is SystemUiEvent.ShowPreview -> previewEntry = event.entry
+                is SystemUiEvent.ShowFolder -> {
+                    showTrash = false
+                    showSettings = false
+                    showTasks = false
+                    previewEntry = null
+                }
+
+                is SystemUiEvent.ShowPreview -> {
+                    showTrash = false
+                    showSettings = false
+                    showTasks = false
+                    previewEntry = event.entry
+                }
+
+                is SystemUiEvent.VolumeDetached -> {
+                    val node = previewEntry?.node as? LocalNode
+                    if (node != null && isPathUnder(node.file.absolutePath, event.rootPath)) {
+                        previewEntry = null
+                    }
+                }
             }
         }
     }
