@@ -49,7 +49,7 @@
 - **任务面板**：顶栏菜单「任务」与活动任务条；查看进行中 / 最近任务，可取消、清除已完成。
 - **同名冲突**：冲突时任务挂起，对话框在任何页面弹出，同时发高优先级通知；回答后继续，可勾选后续沿用。
 - **中断提示**：应用在任务完成前被关闭时，下次启动提示哪些任务被中断。
-- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项）。
+- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项）。
 
 ## 0.9.1 修复（真机测试反馈）
 
@@ -134,23 +134,38 @@
 
 ```
 app/                             Kotlin + Jetpack Compose
+  MainActivity.kt                单 Activity：系统 Intent 路由、权限回收复查、会话落盘
   ui/ArkeApp.kt                  应用根：主题、设置页 / 预览页 / 回收站 / 浏览页路由
-  ui/theme/                      Arke 主题：语义色、主题模式、强调色、字体、圆角、M3 映射、通用控件
+  ui/theme/                      Arke 主题（Theme.kt）与通用控件（ArkeControls.kt）
   ui/icons/                      文件类型图标映射、扩展名解析、像素字母徽标、文件夹图标
   ui/settings/SettingsScreen.kt  设置页
-  ui/browser/                    浏览器界面与 ViewModel：标签/双栏、列表/网格/照片、搜索、文件操作对话框
-  ui/preview/                    预览分派、HTML/图片/RAW/SVG/EPUB/音视频/PDF 原生、压缩包页
+  ui/browser/                    浏览页：界面编排、栏宿主、状态机与按职责拆分的扩展、菜单、搜索
+    BrowserScreen.kt / PaneHost.kt / BrowserMenu.kt
+    BrowserViewModel.kt          状态机主体：标签/双栏、导航、书签、排序视图、选择、刷新
+    BrowserState.kt              界面状态模型（PaneUiState / BrowserUiState / SystemUiEvent / PaneRuntime）
+    BrowserSession.kt            会话恢复与保存；BrowserSearch.kt 筛选/递归/全盘搜索
+    BrowserFiles.kt              文件操作、剪贴板、任务联动、撤销、忙碌状态
+    BrowserVolumes.kt            权限回收与可移除卷热插拔；BrowserIndex.kt 索引生命周期
+    BrowserSystemBridge.kt       分享接收 / 用 Arke 打开 / 固定到桌面 / 路径跳转
+    BrowserChrome.kt             标签条、栏标题、位置面板、跳转对话框
+    EntryViews.kt / SelectionBar.kt / BrowserDialogs.kt / OperationDialogs.kt
+    SearchBars.kt / SearchResults.kt / SearchHighlight.kt
+  ui/preview/                    预览分派与文档类（PreviewScreen）、图片（ImagePreview）、
+                                 音视频（MediaPreviews）、系统 PDF（PdfPreview）、
+                                 RAW/SVG（SpecialPreviews）、压缩包（ArchiveScreen）
   ui/preview/pdf/                轻阅版 PDF 阅读器（渲染、手势、总览、书签、夜间滤镜、界面壳）
   ui/trash/                      回收站页面
   ui/tasks/                      任务面板与活动任务条
-  core/storage/                  StorageNode（本机/SAF）、StorageRepository、StorageVolumes（卷枚举与热插拔监听）、NodeIo、Trash、AllFilesAccess
-  core/files/                    文件名/类型/排序筛选、批量重命名、属性检查、ZipCreator
+  core/storage/                  StorageModels（Entry / Place / 结果模型）、StorageRepository、StorageNode、
+                                 StorageVolumes（卷枚举与热插拔监听）、VolumeRoots（卷根/路径解析纯函数）、
+                                 NodeIo、Trash、AllFilesAccess
+  core/files/                    文件名/类型/排序筛选、搜索词解析（SearchQuery）、批量重命名、属性检查、ZipCreator
   core/prefs/                    应用设置、每文件夹视图记忆、书签与最近、会话状态（SessionStore）
   core/index/                    后台索引任务（WorkManager CoroutineWorker）
   core/media/                    缩略图解码与缓存
   core/intent/                   系统入口：Intent 解析、接收目录、桌面快捷方式
   core/task/                     任务中心：TaskManager、前台 TaskService、通知、解压/接收任务（+ 并发/队列管理）
-  nativebridge/ArkeNative.kt     JNI 入口 + JSON 快照解析
+  nativebridge/                  ArkeNative（JNI 入口 + JSON 快照解析）+ NativeModels（数据类）
         │
         │ JNI（24 个导出符号）
         ▼
@@ -203,7 +218,7 @@ export ANDROID_NDK_HOME=/path/to/android-ndk
 ### 单元测试
 
 ```bash
-./gradlew :app:testDebugUnitTest   # Kotlin 39 项
+./gradlew :app:testDebugUnitTest   # Kotlin 48 项
 cd rust && cargo test              # Rust 21 项（不依赖 Android）
 ```
 
@@ -252,7 +267,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 已验证 / 未验证
 
-- **已验证（构建与自测）**：`cargo test` 21 项通过；Kotlin 单元测试 39 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
+- **已验证（构建与自测）**：`cargo test` 21 项通过；Kotlin 单元测试 48 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（24 个 JNI 符号）；
   `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、241 个 `ic_arke_*` 资源、
   `MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider，
   以及 `MainActivity` 的 VIEW（content/file）、SEND、SEND_MULTIPLE 意图过滤器、`singleTask` 与 WorkManager 的合并清单组件。

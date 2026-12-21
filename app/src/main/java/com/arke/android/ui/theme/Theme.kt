@@ -15,12 +15,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 /** 主题模式：跟随系统 / 浅色 / 深色。 */
@@ -108,9 +108,6 @@ private val LocalArkeColors = staticCompositionLocalOf<ArkeColors> {
 object Arke {
     val colors: ArkeColors
         @Composable get() = LocalArkeColors.current
-
-    /** 供非 @Composable 的辅助函数用（如 buildHighlighted 传色）。 */
-    fun of(dark: Boolean, accentId: String): ArkeColors = buildArkeColors(dark, ArkeAccent.byId(accentId))
 }
 
 fun buildArkeColors(dark: Boolean, accent: ArkeAccent = ArkeAccent.default): ArkeColors {

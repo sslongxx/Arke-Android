@@ -1,9 +1,5 @@
 package com.arke.android.core.files
 
-import com.arke.android.core.storage.*
-import com.arke.android.core.prefs.*
-import com.arke.android.core.media.*
-
 /** 按扩展名判断预览方式；真正解析仍交给 Android 解码器或 Rust 内核。 */
 enum class FileKind { TEXT, IMAGE, RAW, SVG, VIDEO, AUDIO, PDF, EPUB, OFFICE, ARCHIVE, UNKNOWN }
 
@@ -28,19 +24,9 @@ private val OFFICE_EXT = setOf(
 
 fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase()
 
-fun isTextFile(name: String): Boolean = extensionOf(name) in TEXT_EXT
-
 fun isImageFile(name: String): Boolean = extensionOf(name) in IMAGE_EXT
 
-fun isRawFile(name: String): Boolean = extensionOf(name) in RAW_EXT
-
-fun isSvgFile(name: String): Boolean = extensionOf(name) in SVG_EXT
-
 fun isVideoFile(name: String): Boolean = extensionOf(name) in VIDEO_EXT
-
-fun isAudioFile(name: String): Boolean = extensionOf(name) in AUDIO_EXT
-
-fun isArchiveFile(name: String): Boolean = extensionOf(name) in ARCHIVE_EXT
 
 fun fileKindOf(name: String): FileKind {
     val ext = extensionOf(name)

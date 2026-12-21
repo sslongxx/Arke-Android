@@ -1,8 +1,5 @@
 package com.arke.android.core.storage
 
-import com.arke.android.core.files.*
-import com.arke.android.core.prefs.*
-import com.arke.android.core.media.*
 
 import java.io.File
 import org.junit.Assert.assertEquals

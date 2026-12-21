@@ -12,6 +12,9 @@ import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskNotifications
 import com.arke.android.ui.ArkeApp
 import com.arke.android.ui.browser.BrowserViewModel
+import com.arke.android.ui.browser.handleSystemRequest
+import com.arke.android.ui.browser.refreshPermission
+import com.arke.android.ui.browser.saveSession
 
 class MainActivity : ComponentActivity() {
     private val viewModel: BrowserViewModel by viewModels()

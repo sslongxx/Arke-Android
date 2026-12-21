@@ -6,176 +6,67 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.text.format.DateFormat
-import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.VerticalSplit
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.arke.android.R
 import com.arke.android.core.storage.AllFilesAccess
-import com.arke.android.core.prefs.AppSettings
 import com.arke.android.core.storage.Entry
-import com.arke.android.core.files.FileKind
 import com.arke.android.core.storage.LocalNode
-import com.arke.android.core.prefs.PdfReaderChoice
 import com.arke.android.core.storage.SafNode
-import com.arke.android.core.files.SortColumn
 import com.arke.android.core.storage.StorageNode
-import com.arke.android.core.media.Thumbnails
-import com.arke.android.core.prefs.ViewMode
-import com.arke.android.core.files.fileKindOf
-import com.arke.android.core.files.isImageFile
-import com.arke.android.core.files.isVideoFile
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskStatus
-import com.arke.android.R
-import com.arke.android.ui.icons.ArkeEntryIcon
 import com.arke.android.ui.tasks.TaskStrip
 import com.arke.android.ui.theme.Arke
-import com.arke.android.ui.theme.ArkeCard
 import com.arke.android.ui.theme.ArkeDialog
-import com.arke.android.ui.theme.ArkeHairline
 import com.arke.android.ui.theme.ArkePrimaryButton
 import com.arke.android.ui.theme.ArkeTextButton
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.launch
-
-private val PREVIEWABLE_EXTENSIONS = setOf("md", "markdown", "txt")
-
-internal fun isTextPreviewable(name: String): Boolean =
-    name.substringAfterLast('.', "").lowercase() in PREVIEWABLE_EXTENSIONS
-
-/** 索引状态的简短描述，首页卡片与全盘搜索页共用。 */
-internal fun indexStatusLine(state: BrowserUiState): String = when {
-    state.indexScanning && state.indexReady -> "已索引 ${state.indexCount} 项 · 正在更新…"
-    state.indexScanning -> "正在建立索引 · 已扫描 ${state.indexScanned} 项"
-    state.indexReady && state.indexPartial ->
-        "已索引 ${state.indexCount} 项 · 部分文件夹未实时监听，新文件可点「重建索引」"
-    state.indexReady -> "已索引 ${state.indexCount} 项"
-    else -> "索引准备中…"
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -418,218 +309,24 @@ fun BrowserScreen(
                             IconButton(onClick = { viewModel.refreshActiveTab() }) {
                                 Icon(painterResource(R.drawable.ic_arke_refresh), contentDescription = "刷新", tint = c.ink)
                             }
-                            Box {
-                                IconButton(onClick = { menuOpen = true }) {
-                                    Icon(painterResource(R.drawable.ic_arke_more), contentDescription = "更多", tint = c.ink)
-                                }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("新建标签页") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_plus), contentDescription = null, tint = c.ink) },
-                                        onClick = {
-                                            menuOpen = false
-                                            viewModel.addTab()
-                                        },
-                                    )
-                                    if (!activeState.isVolumesPlace) {
-                                        DropdownMenuItem(
-                                            text = { Text("新建文件夹") },
-                                            leadingIcon = { Icon(painterResource(R.drawable.ic_arke_folder_plus), contentDescription = null, tint = c.ink) },
-                                            onClick = {
-                                                menuOpen = false
-                                                showNewFolder = true
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("打开授权文件夹…") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_folder), contentDescription = null, tint = c.ink) },
-                                        onClick = {
-                                            menuOpen = false
-                                            treePicker.launch(null)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("跳转路径…") },
-                                        onClick = {
-                                            menuOpen = false
-                                            jumpPaneId = activePaneId
-                                        },
-                                    )
-                                    if (!activeState.isVolumesPlace) {
-                                        DropdownMenuItem(
-                                            text = { Text("回到存储位置") },
-                                            leadingIcon = { Icon(painterResource(R.drawable.ic_arke_drive), contentDescription = null, tint = c.ink) },
-                                            onClick = {
-                                                menuOpen = false
-                                                viewModel.goHome(activePaneId)
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("书签与最近…") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = null, tint = c.ink) },
-                                        onClick = {
-                                            menuOpen = false
-                                            showPlaces = true
-                                        },
-                                    )
-                                    if (!activeState.isVolumesPlace) {
-                                        DropdownMenuItem(
-                                            text = { Text("添加书签") },
-                                            onClick = {
-                                                menuOpen = false
-                                                viewModel.addBookmarkCurrent(activePaneId)
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("固定当前文件夹到桌面") },
-                                            leadingIcon = { Icon(painterResource(R.drawable.ic_arke_shortcut), contentDescription = null, tint = c.ink) },
-                                            onClick = {
-                                                menuOpen = false
-                                                viewModel.pinCurrentFolderToDesktop()
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("双栏模式") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_split), contentDescription = null, tint = c.ink) },
-                                        onClick = { viewModel.setDualMode(!ui.dualMode) },
-                                        trailingIcon = {
-                                            if (ui.dualMode) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
-                                        },
-                                    )
-                                    if (ui.tabs.size > 1) {
-                                        DropdownMenuItem(
-                                            text = { Text("关闭当前标签页") },
-                                            onClick = {
-                                                menuOpen = false
-                                                viewModel.closeTab(ui.activeTabId)
-                                            },
-                                        )
-                                    }
-                                    HorizontalDivider()
-                                    if (!activeState.isVolumesPlace) {
-                                        Text(
-                                            text = "视图",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = c.muted,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                        )
-                                        ViewMode.entries.forEach { mode ->
-                                            DropdownMenuItem(
-                                                text = { Text(mode.label) },
-                                                onClick = { viewModel.setViewMode(activePaneId, mode) },
-                                                trailingIcon = {
-                                                    if (activeState.viewMode == mode) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.ic_arke_check),
-                                                            contentDescription = null,
-                                                            tint = c.signal,
-                                                        )
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        HorizontalDivider()
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("显示隐藏文件") },
-                                        onClick = { viewModel.toggleHidden() },
-                                        trailingIcon = {
-                                            if (ui.showHidden) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("重建全盘索引") },
-                                        onClick = {
-                                            menuOpen = false
-                                            viewModel.rebuildIndex()
-                                        },
-                                        trailingIcon = {
-                                            if (ui.indexCount > 0) {
-                                                Text(
-                                                    text = "${ui.indexCount} 项",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = c.muted,
-                                                )
-                                            }
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    Text(
-                                        text = if (activeState.sortOrder.mixed) "排序（文件夹与文件一起）" else "排序（文件夹在前）",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = c.muted,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    )
-                                    SortColumn.entries.forEach { column ->
-                                        val active = activeState.sortOrder.column == column
-                                        DropdownMenuItem(
-                                            text = { Text(column.label) },
-                                            onClick = { viewModel.setSortColumn(activePaneId, column) },
-                                            trailingIcon = {
-                                                if (active) {
-                                                    Text(
-                                                        text = if (activeState.sortOrder.ascending) "↑" else "↓",
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        color = c.signal,
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("文件夹与文件一起排序") },
-                                        onClick = { viewModel.toggleMixedSort(activePaneId) },
-                                        trailingIcon = {
-                                            if (activeState.sortOrder.mixed) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = { Text("任务") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_clock), contentDescription = null, tint = c.ink) },
-                                        trailingIcon = {
-                                            val activeCount = tasks.count { it.status.isActive }
-                                            if (activeCount > 0) {
-                                                Text(
-                                                    text = "$activeCount 进行中",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = c.signal,
-                                                )
-                                            }
-                                        },
-                                        onClick = {
-                                            menuOpen = false
-                                            onOpenTasks()
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("回收站") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_trash), contentDescription = null, tint = c.ink) },
-                                        onClick = {
-                                            menuOpen = false
-                                            onOpenTrash()
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("设置") },
-                                        leadingIcon = { Icon(painterResource(R.drawable.ic_arke_settings), contentDescription = null, tint = c.ink) },
-                                        onClick = {
-                                            menuOpen = false
-                                            onOpenSettings()
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("关于") },
-                                        onClick = {
-                                            menuOpen = false
-                                            showAbout = true
-                                        },
-                                    )
-                                }
-                            }
+                            BrowserOverflowMenu(
+                                expanded = menuOpen,
+                                onOpen = { menuOpen = true },
+                                onDismiss = { menuOpen = false },
+                                viewModel = viewModel,
+                                ui = ui,
+                                activeState = activeState,
+                                activePaneId = activePaneId,
+                                activeTaskCount = tasks.count { it.status.isActive },
+                                onNewFolder = { showNewFolder = true },
+                                onOpenTree = { treePicker.launch(null) },
+                                onJump = { jumpPaneId = activePaneId },
+                                onOpenPlaces = { showPlaces = true },
+                                onOpenTasks = onOpenTasks,
+                                onOpenTrash = onOpenTrash,
+                                onOpenSettings = onOpenSettings,
+                                onOpenAbout = { showAbout = true },
+                            )
                         }
                     },
                 )
@@ -903,257 +600,5 @@ fun BrowserScreen(
             onDismiss = { jumpPaneId = null },
             onSubmit = { input -> viewModel.jumpToPath(paneId, input) },
         )
-    }
-}
-
-/** 一个浏览栏的主体：列目录 / 搜索 / 双栏标题条都在这里，各栏状态互相独立。 */
-@Composable
-private fun PaneHost(
-    viewModel: BrowserViewModel,
-    ui: BrowserUiState,
-    paneId: Int,
-    active: Boolean,
-    dualPane: Boolean,
-    onPreview: (Entry) -> Unit,
-    onRequestJump: (Int) -> Unit,
-    onRequestPermission: () -> Unit,
-    onOpenWith: (Entry) -> Unit,
-    snackbarHostState: SnackbarHostState,
-    modifier: Modifier = Modifier,
-) {
-    val ps by viewModel.paneFlow(paneId).collectAsState()
-    val scope = rememberCoroutineScope()
-    val c = Arke.colors
-
-    fun showUnsupported(entry: Entry) {
-        scope.launch {
-            val result = snackbarHostState.showSnackbar(
-                message = "暂不支持预览 .${entry.name.substringAfterLast('.', "未知")}",
-                actionLabel = "用其他应用打开",
-                withDismissAction = true,
-            )
-            if (result == SnackbarResult.ActionPerformed) onOpenWith(entry)
-        }
-    }
-
-    fun handleClick(entry: Entry) {
-        if (!active) viewModel.selectPane(paneId)
-        when {
-            ps.selectedKeys.isNotEmpty() -> viewModel.toggleSelection(paneId, entry)
-
-            entry.isDirectory -> {
-                if (entry.requiresAllFilesAccess && !ui.permissionGranted) {
-                    scope.launch {
-                        snackbarHostState.showSnackbar("需要先授予「所有文件访问」权限")
-                    }
-                    onRequestPermission()
-                } else {
-                    viewModel.enter(paneId, entry)
-                }
-            }
-
-            fileKindOf(entry.name) != FileKind.UNKNOWN -> onPreview(entry)
-
-            else -> showUnsupported(entry)
-        }
-    }
-
-    fun handleSearchHit(item: SearchResultItem) {
-        if (!active) viewModel.selectPane(paneId)
-        val entry = item.entry
-        if (entry.isDirectory) {
-            viewModel.openSearchFolder(paneId, entry)
-            return
-        }
-        if (fileKindOf(entry.name) != FileKind.UNKNOWN) {
-            viewModel.submitSearch(paneId)
-            onPreview(entry)
-            return
-        }
-        showUnsupported(entry)
-    }
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 3.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = if (dualPane && active) c.activePaper else c.paper,
-        border = BorderStroke(1.dp, c.line),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (dualPane) {
-                PaneHeader(
-                    state = ps,
-                    active = active,
-                    onActivate = { viewModel.selectPane(paneId) },
-                    onJump = {
-                        viewModel.selectPane(paneId)
-                        onRequestJump(paneId)
-                    },
-                )
-            }
-            if (ps.searchOpen && dualPane) {
-                PaneSearchBar(
-                    query = ps.query,
-                    placeholder = if (ps.searchGlobal) "全盘搜索（即输即搜）" else "搜索当前文件夹",
-                    onQueryChange = { viewModel.setQuery(paneId, it) },
-                    onSubmit = { viewModel.submitSearch(paneId) },
-                    onClose = { viewModel.closeSearch(paneId) },
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                when {
-                    ps.loading -> CircularProgressIndicator(
-                        color = c.signal,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-
-                    ps.error != null -> ErrorState(
-                        message = ps.error.orEmpty(),
-                        onRetry = { viewModel.refresh(paneId) },
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-
-                    ps.searchOpen -> SearchPane(
-                        state = ps,
-                        ui = ui,
-                        viewModel = viewModel,
-                        paneId = paneId,
-                        onEntryClick = ::handleClick,
-                        onSearchHitClick = ::handleSearchHit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-
-                    ps.entries.isEmpty() -> EmptyState(Modifier.align(Alignment.Center))
-
-                    else -> Column(modifier = Modifier.fillMaxSize()) {
-                        if (ps.isVolumesPlace && !ui.permissionGranted) {
-                            PermissionCard(onGrant = onRequestPermission)
-                        }
-                        if (ps.isVolumesPlace) {
-                            GlobalSearchCard(state = ui, onClick = { viewModel.openSearch(paneId) })
-                        }
-                        val effectiveView = if (ps.isVolumesPlace) ViewMode.LIST else ps.viewMode
-                        val onEntryLongClick: (Entry) -> Unit = { entry ->
-                            if (!entry.requiresAllFilesAccess && !ps.isVolumesPlace) {
-                                if (!active) viewModel.selectPane(paneId)
-                                viewModel.toggleSelection(paneId, entry)
-                            }
-                        }
-                        when (effectiveView) {
-                            ViewMode.LIST -> EntryList(
-                                entries = ps.entries,
-                                selectedKeys = ps.selectedKeys,
-                                active = active,
-                                modifier = Modifier.weight(1f),
-                                onClick = ::handleClick,
-                                onLongClick = onEntryLongClick,
-                            )
-
-                            ViewMode.GRID -> EntryGrid(
-                                entries = ps.entries,
-                                selectedKeys = ps.selectedKeys,
-                                active = active,
-                                modifier = Modifier.weight(1f),
-                                onClick = ::handleClick,
-                                onLongClick = onEntryLongClick,
-                            )
-
-                            ViewMode.PHOTO -> PhotoGrid(
-                                entries = ps.entries,
-                                selectedKeys = ps.selectedKeys,
-                                active = active,
-                                modifier = Modifier.weight(1f),
-                                onClick = ::handleClick,
-                                onLongClick = onEntryLongClick,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-
-@Composable
-private fun PermissionCard(onGrant: () -> Unit, modifier: Modifier = Modifier) {
-    val c = Arke.colors
-    ArkeCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arke_drive),
-                    contentDescription = null,
-                    tint = c.signal,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text("需要「所有文件访问」权限", style = MaterialTheme.typography.titleSmall, color = c.ink)
-            }
-            Text(
-                text = "授权后才能浏览、修改内部存储和 SD 卡里的文件；应用专属目录不需要这个权限。\n" +
-                    "点「去授权」打开系统设置页，打开开关后返回本页自动生效。",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.muted,
-            )
-            ArkePrimaryButton(text = "去授权", onClick = onGrant)
-        }
-    }
-}
-
-@Composable
-private fun GlobalSearchCard(state: BrowserUiState, onClick: () -> Unit) {
-    val c = Arke.colors
-    val roots = state.indexRootsLabel.ifEmpty { "本机存储" }
-    ArkeCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arke_search),
-                contentDescription = null,
-                tint = c.signal,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text("全盘搜索", style = MaterialTheme.typography.titleSmall, color = c.ink)
-                Text(
-                    text = "在${roots}里即输即搜 · ${indexStatusLine(state)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                painter = painterResource(R.drawable.ic_arke_chevron_right),
-                contentDescription = null,
-                tint = c.subtle,
-                modifier = Modifier.size(16.dp),
-            )
-        }
     }
 }

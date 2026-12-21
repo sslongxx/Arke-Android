@@ -1,8 +1,6 @@
 package com.arke.android.core.files
 
-import com.arke.android.core.storage.*
-import com.arke.android.core.prefs.*
-import com.arke.android.core.media.*
+import com.arke.android.core.storage.Entry
 
 import com.arke.android.nativebridge.ArkeNative
 import java.util.Locale

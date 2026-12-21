@@ -1,15 +1,15 @@
 package com.arke.android.core.storage
 
-import com.arke.android.core.files.*
-import com.arke.android.core.prefs.*
-import com.arke.android.core.media.*
-
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
 import android.text.format.Formatter
 import androidx.documentfile.provider.DocumentFile
+import com.arke.android.core.files.RenamePreview
+import com.arke.android.core.files.SortOrder
+import com.arke.android.core.files.sortEntries
+import com.arke.android.core.prefs.PlaceRef
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -18,59 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-
-/**
- * 目录里的一项。`node` 是底层存储节点；名称、大小、时间都是从节点读出来的快照，
- * 方便列表渲染时不用再做 IO。
- */
-data class Entry(
-    val node: StorageNode,
-    val name: String = node.name,
-    val isDirectory: Boolean = node.isDirectory,
-    val sizeBytes: Long? = node.sizeBytes,
-    val modifiedAt: Long? = node.modifiedAt,
-    /** 覆盖默认的“大小 · 日期”副标题，目前用于存储卷（可用空间）。 */
-    val subtitle: String? = null,
-    /** 进入该项需要「所有文件访问」权限。 */
-    val requiresAllFilesAccess: Boolean = false,
-)
-
-/** 当前浏览位置。Android 没有盘符：虚拟的存储位置页 + 统一的目录节点（本机或 SAF）。 */
-sealed interface Place {
-    val displayName: String
-    val pathLabel: String
-
-    /** 虚拟根页面：列出本机全部存储卷与应用专属目录。 */
-    data object Volumes : Place {
-        override val displayName: String get() = "存储位置"
-        override val pathLabel: String get() = "选择要浏览的存储位置"
-    }
-
-    data class Folder(val node: StorageNode, val title: String? = null) : Place {
-        override val displayName: String get() = title ?: node.name.ifEmpty { "Arke" }
-        override val pathLabel: String get() = node.locationLabel
-    }
-}
-
-/** 粘贴遇到同名项时的选择；null（不返回选择）表示取消剩余操作。 */
-enum class ConflictDecision { OVERWRITE, KEEP_BOTH, SKIP }
-
-/** 粘贴/移动成功创建的一项：`original` 是来源项，`node` 是目标位置的实际节点（用来撤销）。 */
-data class PasteCreated(val original: Entry, val node: StorageNode, val name: String)
-
-/** 一次粘贴的结果：成功创建的项、跳过的数量、失败说明，以及是否被用户中途取消。 */
-data class PasteOutcome(
-    val created: List<PasteCreated>,
-    val skipped: Int,
-    val failures: List<String>,
-    val cancelled: Boolean = false,
-)
-
-/** 批量重命名的结果。 */
-data class BatchOutcome(val renamed: Int, val failed: List<String>)
-
-/** 撤销粘贴/移动的结果。 */
-data class UndoOutcome(val reverted: Int, val failed: List<String>)
 
 /**
  * 存储仓库：列目录、进入目录、展示存储卷，以及文件操作（新建/重命名/移入回收站/复制/移动）。
@@ -385,19 +332,7 @@ class StorageRepository(private val context: Context) {
     }
 
     /** 把绝对路径换成界面上的位置文字（如「内部存储/DCIM」）。 */
-    fun displayLocation(absolutePath: String): String {
-        val roots = buildList {
-            add("内部存储" to primaryStorage())
-            addAll(removableVolumes())
-            add("应用专属目录" to appHome())
-        }
-        for ((label, dir) in roots) {
-            val base = dir.absolutePath
-            if (absolutePath == base) return label
-            if (absolutePath.startsWith("$base/")) return label + absolutePath.removePrefix(base)
-        }
-        return absolutePath
-    }
+    fun displayLocation(absolutePath: String): String = displayLocation(absolutePath, roots())
 
     /** 该位置是否位于需要「所有文件访问」权限的本机卷上（应用专属目录与 SAF 目录不需要）。 */
     fun needsAllFilesAccess(place: Place?): Boolean = when (place) {
@@ -444,42 +379,7 @@ class StorageRepository(private val context: Context) {
      * 不在已知卷内的路径（极少见）只返回自身。
      */
     fun chainTo(place: Place.Folder): List<Place.Folder> = when (val node = place.node) {
-        is LocalNode -> {
-            val roots = buildList {
-                add("内部存储" to primaryStorage())
-                addAll(removableVolumes())
-                add("应用专属目录" to appHome())
-            }
-            val target = node.file.absolutePath
-            val match = roots
-                .filter { (_, dir) ->
-                    val base = dir.absolutePath
-                    target == base || target.startsWith("$base/")
-                }
-                .maxByOrNull { it.second.absolutePath.length }
-            if (match == null) {
-                listOf(place)
-            } else {
-                val (label, root) = match
-                val out = mutableListOf<Place.Folder>()
-                out += Place.Folder(LocalNode(root), title = label)
-                val rest = target.removePrefix(root.absolutePath).trim('/')
-                var cur = root
-                if (rest.isNotEmpty()) {
-                    for (part in rest.split('/')) {
-                        if (part.isEmpty()) continue
-                        cur = File(cur, part)
-                        out += Place.Folder(LocalNode(cur))
-                    }
-                }
-                val explicitTitle = place.title
-                if (out.isNotEmpty() && explicitTitle != null && explicitTitle != out.last().displayName) {
-                    val lastNode = out.last().node
-                    out[out.size - 1] = Place.Folder(lastNode, title = explicitTitle)
-                }
-                out
-            }
-        }
+        is LocalNode -> chainToLocal(place, roots()) ?: listOf(place)
 
         is SafNode -> {
             val tree = node.treeUri
@@ -517,46 +417,13 @@ class StorageRepository(private val context: Context) {
      *  - 相对路径：../Download、子文件夹名（相对当前栏所在文件夹，支持 .. 与本机路径）
      */
     fun resolvePathInput(raw: String, relativeTo: Place.Folder?): Place.Folder? {
-        val text = raw.trim().replace('\\', '/')
-        if (text.isEmpty()) return null
-        if (text.startsWith("/")) {
-            val raw = File(text)
-            val file = runCatching { raw.canonicalFile }.getOrDefault(raw)
-            return if (file.isDirectory) Place.Folder(LocalNode(file)) else null
-        }
-        val roots = buildList {
-            add("内部存储" to primaryStorage())
-            addAll(removableVolumes())
-            add("应用专属目录" to appHome())
-        }
-        for ((label, dir) in roots) {
-            if (text == label) return Place.Folder(LocalNode(dir), title = label)
-            if (text.startsWith("$label/")) {
-                val rest = text.removePrefix("$label/").trim('/')
-                var cur = dir
-                for (part in rest.split('/')) {
-                    if (part.isEmpty() || part == ".") continue
-                    if (part == "..") {
-                        cur = cur.parentFile ?: return null
-                        continue
-                    }
-                    cur = File(cur, part)
-                }
-                return if (cur.isDirectory) Place.Folder(LocalNode(cur)) else null
-            }
-        }
-        val base = (relativeTo?.node as? LocalNode)?.file ?: return null
-        var cur = base
-        for (part in text.split('/')) {
-            if (part.isEmpty() || part == ".") continue
-            if (part == "..") {
-                cur = cur.parentFile ?: return null
-                continue
-            }
-            cur = File(cur, part)
-        }
-        return if (cur.isDirectory) Place.Folder(LocalNode(cur)) else null
+        val base = (relativeTo?.node as? LocalNode)?.file
+        val file = resolveLocalPathInput(raw, roots(), base) ?: return null
+        return Place.Folder(LocalNode(file))
     }
+
+    private fun roots(): List<VolumeRoot> =
+        localVolumeRoots(primaryStorage(), removableVolumes(), appHome())
 
     private fun primaryStorage(): File =
         @Suppress("DEPRECATION") Environment.getExternalStorageDirectory()
