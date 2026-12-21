@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.arke.android.core.index.IndexWork
 import com.arke.android.core.intent.SystemIntake
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskNotifications
@@ -19,9 +20,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 初始化任务中心：恢复上次被中断的任务记录、创建通知渠道
         TaskManager.get(applicationContext)
+        // 注册定期后台索引维护（WorkManager）
+        IndexWork.schedule(applicationContext)
         handleIntent(intent)
         enableEdgeToEdge()
         setContent { ArkeApp(viewModel = viewModel) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 回到前台时检查「所有文件访问」权限是否被系统回收或重新授予（任何页面都能感知）
+        viewModel.refreshPermission()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 进程可能在后台被回收：离开界面前把标签页 / 路径 / 选中状态落盘
+        viewModel.saveSession()
     }
 
     override fun onNewIntent(intent: Intent) {

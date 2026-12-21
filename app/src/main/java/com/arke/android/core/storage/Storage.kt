@@ -399,6 +399,18 @@ class StorageRepository(private val context: Context) {
         return absolutePath
     }
 
+    /** 该位置是否位于需要「所有文件访问」权限的本机卷上（应用专属目录与 SAF 目录不需要）。 */
+    fun needsAllFilesAccess(place: Place?): Boolean = when (place) {
+        is Place.Folder -> needsAllFilesAccess(place.node)
+        else -> false
+    }
+
+    /** 该节点是否位于需要「所有文件访问」权限的本机卷上。 */
+    fun needsAllFilesAccess(node: StorageNode): Boolean {
+        val file = (node as? LocalNode)?.file ?: return false
+        return !isPathUnder(file.absolutePath, appHome().absolutePath)
+    }
+
     /** 把当前文件夹保存成可持久化的位置引用（书签 / 最近）。 */
     fun refOf(place: Place.Folder): PlaceRef = when (val node = place.node) {
         is LocalNode -> PlaceRef(label = place.displayName, path = node.file.absolutePath)

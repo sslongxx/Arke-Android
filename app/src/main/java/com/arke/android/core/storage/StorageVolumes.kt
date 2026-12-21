@@ -48,16 +48,19 @@ fun isPathUnder(path: String, root: String): Boolean {
 }
 
 /**
- * 把位置栈里落在被移除卷 [root] 上的位置全部摘掉；全部被摘掉时退回「存储位置」。
+ * 按 [shouldRemove] 摘掉位置栈里的位置；全部被摘掉时退回「存储位置」。
  * 没有变化时原样返回传入的列表（调用方可用引用相等判断是否有变化）。
  */
-fun pruneVolumeFromStack(places: List<Place>, root: String): List<Place> {
-    val kept = places.filterNot { place ->
-        val node = (place as? Place.Folder)?.node as? LocalNode ?: return@filterNot false
-        isPathUnder(node.file.absolutePath, root)
-    }
+fun pruneStack(places: List<Place>, shouldRemove: (Place) -> Boolean): List<Place> {
+    val kept = places.filterNot(shouldRemove)
     if (kept.size == places.size) return places
     return kept.ifEmpty { listOf(Place.Volumes) }
+}
+
+/** 把位置栈里落在被移除卷 [root] 上的位置全部摘掉（见 [pruneStack]）。 */
+fun pruneVolumeFromStack(places: List<Place>, root: String): List<Place> = pruneStack(places) { place ->
+    val node = (place as? Place.Folder)?.node as? LocalNode ?: return@pruneStack false
+    isPathUnder(node.file.absolutePath, root)
 }
 
 /**

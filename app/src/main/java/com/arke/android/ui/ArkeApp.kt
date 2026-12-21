@@ -85,6 +85,15 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                         previewEntry = null
                     }
                 }
+
+                is SystemUiEvent.PermissionRevoked -> {
+                    // 权限被收回后本机文件可能读不了：关掉本机文件的预览（SAF / 应用专属目录仍可读）
+                    val node = previewEntry?.node as? LocalNode
+                    val home = java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "Arke").absolutePath
+                    if (node != null && !isPathUnder(node.file.absolutePath, home)) {
+                        previewEntry = null
+                    }
+                }
             }
         }
     }

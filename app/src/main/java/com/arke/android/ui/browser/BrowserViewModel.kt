@@ -17,6 +17,7 @@ import com.arke.android.core.files.FileNames
 import com.arke.android.core.files.fileKindOf
 import com.arke.android.core.intent.FolderShortcut
 import com.arke.android.core.intent.ReceiveStore
+import com.arke.android.core.index.IndexWork
 import com.arke.android.core.intent.SystemRequest
 import com.arke.android.core.prefs.FolderPrefsStore
 import com.arke.android.core.storage.LocalNode
@@ -25,6 +26,11 @@ import com.arke.android.core.storage.PasteCreated
 import com.arke.android.core.storage.Place
 import com.arke.android.core.prefs.PlaceRef
 import com.arke.android.core.prefs.PlacesStore
+import com.arke.android.core.prefs.SavedPane
+import com.arke.android.core.prefs.SavedPlace
+import com.arke.android.core.prefs.SavedSession
+import com.arke.android.core.prefs.SavedTab
+import com.arke.android.core.prefs.SessionStore
 import com.arke.android.core.files.RenamePlan
 import com.arke.android.core.storage.SafNode
 import com.arke.android.core.files.SortColumn
@@ -34,6 +40,7 @@ import com.arke.android.core.storage.StorageRepository
 import com.arke.android.core.storage.StorageWatcher
 import com.arke.android.core.storage.VolumeChange
 import com.arke.android.core.storage.isPathUnder
+import com.arke.android.core.storage.pruneStack
 import com.arke.android.core.storage.pruneVolumeFromStack
 import com.arke.android.core.media.Thumbnails
 import com.arke.android.core.prefs.ViewMode
@@ -158,6 +165,8 @@ sealed interface SystemUiEvent {
     data class ShowPreview(val entry: Entry) : SystemUiEvent
     /** 可移除卷被移除：根界面用它关闭正在预览该卷文件的预览页。 */
     data class VolumeDetached(val rootPath: String, val label: String) : SystemUiEvent
+    /** 「所有文件访问」权限被收回：根界面用它关闭受保护卷上的预览页。 */
+    data object PermissionRevoked : SystemUiEvent
 }
 
 /** 一个栏的运行时：位置栈、状态流与各类后台任务。 */
@@ -166,6 +175,8 @@ private class PaneRuntime(val id: Int) {
     val state = MutableStateFlow(PaneUiState())
     val flow: StateFlow<PaneUiState> = state.asStateFlow()
     var listJob: Job? = null
+    /** 是否已经为当前位置发起过列目录（会话恢复出来的非当前标签页懒加载用）。 */
+    var loaded = false
     var filterJob: Job? = null
     var searchJob: Job? = null
     var globalJob: Job? = null
@@ -186,12 +197,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val folderPrefs = FolderPrefsStore(application.applicationContext)
     private val placesStore = PlacesStore(application.applicationContext)
     private val settings = AppSettings(application.applicationContext)
+    private val sessionStore = SessionStore(application.applicationContext)
 
     private val panes = LinkedHashMap<Int, PaneRuntime>()
     private val tabs = mutableListOf<TabData>()
     private val activePanePerTab = mutableMapOf<Int, Int>()
     private var nextPaneId = 1
     private var nextTabId = 1
+    /** 会话恢复后等待列表返回时套用的选中项（节点 key）。 */
+    private val pendingSelections = mutableMapOf<Int, Set<String>>()
 
     private var busyJob: Job? = null
     /** 最近一次可撤销的操作（提示条上点「撤销」时执行）。 */
@@ -222,18 +236,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     init {
         Thumbnails.init(application.applicationContext)
         seedSamples(repo.appHome())
-        val first = createPane()
-        val tab = TabData(nextTabId++, mutableListOf(first.id))
-        tabs += tab
-        activePanePerTab[tab.id] = first.id
-        _state.update {
-            it.copy(
-                tabs = tabs.map { t -> TabInfo(t.id, t.paneIds.toList(), panes[t.paneIds.first()]?.state?.value?.placeName ?: "存储位置") },
-                activeTabId = tab.id,
-                activePaneId = first.id,
-            )
+        val restored = sessionStore.load()?.let { restoreSession(it) } ?: false
+        if (!restored) {
+            val first = createPane()
+            val tab = TabData(nextTabId++, mutableListOf(first.id))
+            tabs += tab
+            activePanePerTab[tab.id] = first.id
+            _state.update {
+                it.copy(
+                    tabs = tabs.map { t -> TabInfo(t.id, t.paneIds.toList(), panes[t.paneIds.first()]?.state?.value?.placeName ?: "存储位置") },
+                    activeTabId = tab.id,
+                    activePaneId = first.id,
+                )
+            }
+            refresh(first.id)
         }
-        refresh(first.id)
         ensureIndex()
         startIndexPolling()
         storageWatcher.start()
@@ -255,6 +272,122 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val bytes = app.assets.open("samples/欢迎使用.md").use { it.readBytes() }
             File(root, "欢迎使用.md").writeBytes(bytes)
         }
+    }
+
+    // ───────────── 会话恢复 ─────────────
+
+    /**
+     * 进程被系统回收后重新打开时恢复上次的标签页 / 位置栈 / 选中项 / 双栏与隐藏文件开关。
+     * 已不存在的目录（被删除、卷已拔出、权限被收回）会从位置栈里跳过；全部失效则退回「存储位置」。
+     * 只马上加载当前标签页可见的栏，其余标签页切过去时再列目录。
+     */
+    private fun restoreSession(saved: SavedSession): Boolean {
+        _state.update { it.copy(showHidden = saved.showHidden) }
+        val built = mutableListOf<TabData>()
+        val paneActive = mutableMapOf<Int, Int>()
+        val selections = mutableMapOf<Int, Set<String>>()
+        for (savedTab in saved.tabs) {
+            val paneIds = mutableListOf<Int>()
+            for (savedPane in savedTab.panes) {
+                val rt = createPane()
+                paneIds += rt.id
+                val permission = _state.value.permissionGranted
+                val stack = savedPane.stack.mapNotNull { place ->
+                    when (place) {
+                        SavedPlace.Volumes -> Place.Volumes
+                        is SavedPlace.Folder -> {
+                            val folder = repo.resolveRef(place.ref)
+                            // 未授权时跳过需要「所有文件访问」的位置，避免恢复到读不了的目录
+                            if (folder != null && !permission && repo.needsAllFilesAccess(folder)) null else folder
+                        }
+                    }
+                }.ifEmpty { listOf(Place.Volumes) }
+                rt.backStack.clear()
+                stack.forEach { rt.backStack.addLast(it) }
+                val top = rt.backStack.last()
+                rt.state.value = PaneUiState(
+                    placeName = top.displayName,
+                    placePath = top.pathLabel,
+                    isVolumesPlace = top is Place.Volumes,
+                    loading = true,
+                    canGoUp = rt.backStack.size > 1,
+                )
+                if (savedPane.selectedKeys.isNotEmpty()) selections[rt.id] = savedPane.selectedKeys
+            }
+            if (paneIds.isEmpty()) continue
+            val tab = TabData(nextTabId++, paneIds)
+            built += tab
+            paneActive[tab.id] = paneIds[savedTab.activePane.coerceIn(0, paneIds.lastIndex)]
+        }
+        if (built.isEmpty()) return false
+        tabs += built
+        activePanePerTab += paneActive
+        val activeTab = built[saved.activeTab.coerceIn(0, built.lastIndex)]
+        val dual = saved.dualMode && activeTab.paneIds.size >= 2
+        val activePane = if (dual) {
+            paneActive[activeTab.id] ?: activeTab.paneIds.first()
+        } else {
+            activeTab.paneIds.first()
+        }
+        _state.update {
+            it.copy(
+                tabs = tabs.map { t -> TabInfo(t.id, t.paneIds.toList(), panes[t.paneIds.first()]?.state?.value?.placeName ?: "存储位置") },
+                activeTabId = activeTab.id,
+                activePaneId = activePane,
+                dualMode = dual,
+            )
+        }
+        pendingSelections += selections
+        val visible = if (dual) activeTab.paneIds.take(2) else activeTab.paneIds.take(1)
+        visible.forEach { refresh(it) }
+        return true
+    }
+
+    /** 把当前标签页 / 每栏位置栈 / 选中项 / 双栏与隐藏文件开关写入会话存储。 */
+    fun saveSession() {
+        val snapshotTabs = tabs.map { tab ->
+            val panesSnapshot = tab.paneIds.take(2).map { paneId ->
+                val rt = panes[paneId]
+                if (rt == null) {
+                    SavedPane()
+                } else {
+                    val stack = rt.backStack.map { place ->
+                        when (place) {
+                            is Place.Volumes -> SavedPlace.Volumes
+                            is Place.Folder -> SavedPlace.Folder(repo.refOf(place))
+                        }
+                    }
+                    val selected = (pendingSelections[paneId] ?: rt.state.value.selectedKeys)
+                        .take(SESSION_MAX_SELECTED)
+                        .toSet()
+                    SavedPane(stack.ifEmpty { listOf(SavedPlace.Volumes) }, selected)
+                }
+            }
+            val activeIndex = tab.paneIds.indexOf(activePanePerTab[tab.id]).coerceAtLeast(0)
+            SavedTab(panesSnapshot.ifEmpty { listOf(SavedPane()) }, activeIndex)
+        }
+        if (snapshotTabs.isEmpty()) return
+        val activeTab = tabs.indexOfFirst { it.id == _state.value.activeTabId }.coerceIn(0, snapshotTabs.lastIndex)
+        sessionStore.save(
+            SavedSession(
+                tabs = snapshotTabs,
+                activeTab = activeTab,
+                dualMode = _state.value.dualMode,
+                showHidden = _state.value.showHidden,
+            ),
+        )
+    }
+
+    /** 会话恢复出来但还没列过目录的栏（非当前标签页），切到它时再加载。 */
+    private fun ensurePaneLoaded(paneId: Int) {
+        val rt = panes[paneId] ?: return
+        if (!rt.loaded) refresh(paneId)
+    }
+
+    private fun ensureVisibleLoaded(tabId: Int) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val ids = if (_state.value.dualMode) tab.paneIds.take(2) else tab.paneIds.take(1)
+        ids.forEach { ensurePaneLoaded(it) }
     }
 
     // ───────────── 栏 / 标签页 / 双栏 ─────────────
@@ -290,7 +423,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(activeTabId = tabId, activePaneId = paneId) }
         activePanePerTab[tabId] = paneId
         if (_state.value.dualMode) ensureDualForActiveTab()
+        ensureVisibleLoaded(tabId)
         publishTabs()
+        saveSession()
     }
 
     /** 新建标签页：在「存储位置」打开一个空标签；双栏模式下自动补出第二栏。 */
@@ -309,6 +444,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         refresh(rt.id)
         if (_state.value.dualMode) ensureDualForActiveTab()
         publishTabs()
+        saveSession()
     }
 
     fun closeTab(tabId: Int) {
@@ -340,6 +476,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             activePanePerTab[next.id] = paneId
         }
         publishTabs()
+        ensureVisibleLoaded(_state.value.activeTabId)
+        saveSession()
     }
 
     fun selectPane(paneId: Int) {
@@ -348,6 +486,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (_state.value.activePaneId == paneId && _state.value.activeTabId == tab.id) return
         _state.update { it.copy(activePaneId = paneId, activeTabId = tab.id) }
         activePanePerTab[tab.id] = paneId
+        ensurePaneLoaded(paneId)
+        saveSession()
     }
 
     fun setDualMode(enabled: Boolean) {
@@ -365,7 +505,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         } else {
             _state.update { it.copy(dualMode = true) }
         }
+        if (enabled) ensureVisibleLoaded(_state.value.activeTabId)
         publishTabs()
+        saveSession()
     }
 
     private fun ensureDualForActiveTab(tabId: Int = _state.value.activeTabId) {
@@ -399,12 +541,52 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectedEntries(): List<Entry> = selectedEntriesFor(activePaneId())
 
-    /** 从系统设置页或权限弹窗回来时重新检查授权状态；授权变化时重建索引根目录。 */
+    /**
+     * 从系统设置页或权限弹窗回来时重新检查授权状态。
+     * 授权：按新的卷列表重启索引；被收回：把停留受保护卷上的栏退回「存储位置」、清掉失效剪贴板与预览，并提示。
+     */
     fun refreshPermission() {
         val granted = AllFilesAccess.isGranted(getApplication())
-        val changed = granted != _state.value.permissionGranted
+        if (granted == _state.value.permissionGranted) return
         _state.update { it.copy(permissionGranted = granted) }
-        if (changed) ensureIndex()
+        if (granted) {
+            ensureIndex()
+            refreshVolumePlaces()
+        } else {
+            onPermissionRevoked()
+        }
+    }
+
+    /** 「所有文件访问」权限被收回（系统自动回收或用户在设置里关闭）：退出受保护卷并收敛剪贴板 / 预览。 */
+    private fun onPermissionRevoked() {
+        var moved = 0
+        for (paneId in panes.keys.toList()) {
+            val rt = panes[paneId] ?: continue
+            val top = rt.backStack.lastOrNull()
+            val before = rt.backStack.toList()
+            val after = pruneStack(before) { repo.needsAllFilesAccess(it) }
+            if (after !== before) {
+                rt.backStack.clear()
+                rt.backStack.addAll(after)
+            }
+            if (repo.needsAllFilesAccess(top)) {
+                clearSearchState(paneId)
+                refresh(paneId)
+                moved++
+            }
+        }
+        val clip = _state.value.clipboard
+        val clearedClipboard = clip != null && clip.entries.any { repo.needsAllFilesAccess(it.node) }
+        if (clearedClipboard) _state.update { it.copy(clipboard = null) }
+        _systemEvents.trySend(SystemUiEvent.PermissionRevoked)
+        ensureIndex()
+        val text = buildString {
+            append("「所有文件访问」权限已被收回")
+            if (moved > 0) append("，已返回存储位置")
+            if (clearedClipboard) append("，剪贴板已清空")
+        }
+        _state.update { it.copy(message = text, canUndo = false) }
+        saveSession()
     }
 
     // ───────────── 位置导航 ─────────────
@@ -1044,6 +1226,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun ensureIndex() {
         if (!ArkeNative.isLoaded) return
         val app = getApplication<Application>()
+        // 交给 WorkManager 的一次性任务守到扫描结束：应用切后台后也能把缓存写完
+        IndexWork.runSoon(app)
         val granted = _state.value.permissionGranted
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
@@ -1191,10 +1375,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         rt.state.update { s ->
             s.copy(selectedKeys = if (key in s.selectedKeys) s.selectedKeys - key else s.selectedKeys + key)
         }
+        saveSession()
     }
 
     fun clearSelection(paneId: Int = activePaneId()) {
         pane(paneId).state.update { it.copy(selectedKeys = emptySet()) }
+        saveSession()
     }
 
     fun selectAll(paneId: Int = activePaneId()) {
@@ -1207,6 +1393,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     .toSet(),
             )
         }
+        saveSession()
     }
 
     // ───────────── 文件操作 ─────────────
@@ -1589,6 +1776,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun refresh(paneId: Int = activePaneId()) {
         val rt = pane(paneId)
         val place = rt.backStack.lastOrNull() ?: return
+        rt.loaded = true
+        val pendingSelected = pendingSelections.remove(paneId)
         val prefs = folderPrefs.resolve((place as? Place.Folder)?.node)
         val viewMode = if (place is Place.Volumes) ViewMode.LIST else (prefs.viewMode ?: ViewMode.LIST)
         val sortOrder = prefs.sortOrder ?: SortOrder()
@@ -1606,6 +1795,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         publishTabs()
+        if (pendingSelected == null) saveSession()
         rt.listJob?.cancel()
         val showHidden = _state.value.showHidden
         rt.listJob = viewModelScope.launch {
@@ -1617,9 +1807,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (rt.backStack.lastOrNull() != place) return@launch
             val latestRecents = placesStore.recents
             result.onSuccess { entries ->
-                rt.state.update { it.copy(entries = entries, visibleEntries = entries, loading = false, error = null) }
+                val restoredSelection = if (pendingSelected != null) {
+                    entries.filter { !it.requiresAllFilesAccess && it.node.key in pendingSelected }
+                        .map { it.node.key }
+                        .toSet()
+                } else {
+                    null
+                }
+                rt.state.update {
+                    it.copy(
+                        entries = entries,
+                        visibleEntries = entries,
+                        loading = false,
+                        error = null,
+                        selectedKeys = restoredSelection ?: it.selectedKeys,
+                    )
+                }
                 _state.update { if (it.recents == latestRecents) it else it.copy(recents = latestRecents) }
                 publishTabs()
+                if (restoredSelection != null) saveSession()
                 afterEntriesChanged(paneId)
             }.onFailure { err ->
                 rt.state.update {
@@ -1797,5 +2003,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
         /** 全盘搜索一次最多显示多少条命中。 */
         const val GLOBAL_LIMIT = 300
+
+        /** 会话里每个栏最多记住多少条选中项。 */
+        const val SESSION_MAX_SELECTED = 500
     }
 }

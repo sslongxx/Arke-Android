@@ -77,18 +77,7 @@ class PlacesStore(context: Context) {
 
     private fun encode(list: List<PlaceRef>): String {
         val arr = JSONArray()
-        list.forEach { ref ->
-            arr.put(
-                JSONObject().apply {
-                    put("label", ref.label)
-                    put("path", ref.path)
-                    ref.treeUri?.let { put("tree", it) }
-                    if (ref.segments.isNotEmpty()) {
-                        put("segments", JSONArray().apply { ref.segments.forEach { put(it) } })
-                    }
-                },
-            )
-        }
+        list.forEach { arr.put(it.toJson()) }
         return arr.toString()
     }
 
@@ -98,15 +87,7 @@ class PlacesStore(context: Context) {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val label = obj.optString("label")
-                    val path = obj.optString("path")
-                    val tree = obj.optString("tree").takeIf { it.isNotEmpty() }
-                    val segments = obj.optJSONArray("segments")?.let { seg ->
-                        buildList { for (j in 0 until seg.length()) add(seg.optString(j)) }
-                    } ?: emptyList()
-                    if (label.isBlank() && path.isBlank() && tree == null) continue
-                    add(PlaceRef(label.ifBlank { path.ifBlank { "文件夹" } }, path, tree, segments))
+                    parsePlaceRef(arr.optJSONObject(i))?.let { add(it) }
                 }
             }
         }.getOrDefault(emptyList())
@@ -117,4 +98,27 @@ class PlacesStore(context: Context) {
         const val KEY_RECENTS = "recents"
         const val RECENT_LIMIT = 30
     }
+}
+
+/** PlaceRef → JSON（书签、最近与会话恢复共用）。 */
+internal fun PlaceRef.toJson(): JSONObject = JSONObject().apply {
+    put("label", label)
+    put("path", path)
+    treeUri?.let { put("tree", it) }
+    if (segments.isNotEmpty()) {
+        put("segments", JSONArray().apply { segments.forEach { put(it) } })
+    }
+}
+
+/** 解析 [PlaceRef.toJson] 写出的 JSON；空对象或字段全空返回 null。 */
+internal fun parsePlaceRef(obj: JSONObject?): PlaceRef? {
+    if (obj == null) return null
+    val label = obj.optString("label")
+    val path = obj.optString("path")
+    val tree = obj.optString("tree").takeIf { it.isNotEmpty() }
+    val segments = obj.optJSONArray("segments")?.let { seg ->
+        buildList { for (j in 0 until seg.length()) add(seg.optString(j)) }
+    } ?: emptyList()
+    if (label.isBlank() && path.isBlank() && tree == null) return null
+    return PlaceRef(label.ifBlank { path.ifBlank { "文件夹" } }, path, tree, segments)
 }

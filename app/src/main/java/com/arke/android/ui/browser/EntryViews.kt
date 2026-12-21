@@ -337,7 +337,8 @@ internal fun PhotoGrid(
     val c = Arke.colors
     val sections = remember(entries) { photoSections(entries) }
     LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(2),
+        // 手机竖屏仍是 2 列；横屏 / 折叠屏展开 / 平板按宽度自动加列
+        columns = StaggeredGridCells.Adaptive(minSize = 150.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

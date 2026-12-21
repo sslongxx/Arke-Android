@@ -301,13 +301,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.10.2（毛坯 · 存储热插拔）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.10.3（毛坯 · 存储与生命周期）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.10.3：存储与生命周期——「所有文件访问」权限被收回时自动退出受保护卷并清理失效的剪贴板与预览；标签页、路径、选中项、双栏与隐藏文件开关在应用被系统回收后自动恢复；全盘索引交给 WorkManager 后台维护；照片网格在横屏 / 折叠屏 / 平板上自适应列数。\n" +
                 "0.10.2：SD 卡 / U 盘热插拔——插入时提示并自动出现在「存储位置」页；正在浏览该卷时被拔出会自动退回上一位置，正在预览该卷上的文件会关闭预览；已授权时按新卷列表重启全盘索引。\n" +
                 "0.10.1：系统集成——其他应用可把文件/文本「分享」给 Arke（保存到 下载/Arke，走任务中心）；在系统「打开方式」里可选 Arke 打开文件（可预览的类型直接预览，其余保存或定位）；长按菜单可把当前文件夹固定成桌面快捷方式。\n" +
                 "0.10.0：复制 / 移动 / 删除 / 压缩 / 解压交给应用级任务中心与前台服务——切后台、锁屏也能继续，通知栏显示进度并可取消；同名冲突在任意页面弹出或从通知进入处理；任务面板汇总进行中与最近任务；应用被关闭时未完成的任务下次启动会提示。加入 GitHub Actions 与 Kotlin 单元测试。\n" +
