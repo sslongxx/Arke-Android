@@ -37,6 +37,13 @@ class AppSettings(context: Context) {
             sp.edit().putString(KEY_ACCENT, value).apply()
         }
 
+    /** 编辑器是否自动换行（默认关闭，与桌面编辑习惯一致）。 */
+    var editorWrapLines: Boolean
+        get() = sp.getBoolean(KEY_EDITOR_WRAP, false)
+        set(value) {
+            sp.edit().putBoolean(KEY_EDITOR_WRAP, value).apply()
+        }
+
     /** 最近搜索过的关键词（最新的在前，最多 20 条）。 */
     fun recentQueries(): List<String> =
         sp.getString(KEY_SEARCH_HISTORY, "").orEmpty()
@@ -61,5 +68,6 @@ class AppSettings(context: Context) {
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT = "accent"
+        private const val KEY_EDITOR_WRAP = "editor_wrap_lines"
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.arke.android.R
+import com.arke.android.core.prefs.AppSettings
 import com.arke.android.core.files.TextCodec
 import com.arke.android.core.files.TextDecode
 import com.arke.android.core.files.TextEncoding
@@ -92,6 +93,7 @@ fun EditorScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val controller = remember(entry.node.key) { EditorController() }
+    val settings = remember { AppSettings(context) }
 
     var phase by remember(entry.node.key) { mutableStateOf<EditorPhase>(EditorPhase.Loading) }
     var encoding by remember(entry.node.key) { mutableStateOf(TextEncoding.UTF_8) }
@@ -110,7 +112,10 @@ fun EditorScreen(
     var findQuery by remember(entry.node.key) { mutableStateOf("") }
     var replaceQuery by remember(entry.node.key) { mutableStateOf("") }
     var caseSensitive by remember(entry.node.key) { mutableStateOf(true) }
+    var regex by remember(entry.node.key) { mutableStateOf(false) }
+    var wrapLines by remember(entry.node.key) { mutableStateOf(settings.editorWrapLines) }
     var matches by remember(entry.node.key) { mutableStateOf<List<TextMatch>>(emptyList()) }
+    var findError by remember(entry.node.key) { mutableStateOf<String?>(null) }
     var matchIndex by remember(entry.node.key) { mutableStateOf(0) }
     var textVersion by remember(entry.node.key) { mutableStateOf(0) }
     // 只有查询词 / 大小写变化、重新打开面板、或点了替换之后才主动跳到命中，
@@ -138,26 +143,28 @@ fun EditorScreen(
     }
 
     // 查找结果：输入停顿片刻后再算，避免在每个按键上都扫整篇文本；结果有上限。
-    LaunchedEffect(showFind, findQuery, caseSensitive, textVersion, ready != null) {
+    LaunchedEffect(showFind, findQuery, caseSensitive, regex, textVersion, ready != null) {
         if (!showFind || findQuery.isEmpty() || phase !is EditorPhase.Ready) {
             matches = emptyList()
+            findError = null
             return@LaunchedEffect
         }
         delay(120)
         val snapshot = controller.currentText()
-        val found = withContext(Dispatchers.Default) {
-            TextSearch.findAll(snapshot, findQuery, caseSensitive)
+        val result = withContext(Dispatchers.Default) {
+            TextSearch.find(snapshot, findQuery, caseSensitive, regex)
         }
-        matches = found
-        if (found.isEmpty()) {
+        matches = result.matches
+        findError = result.error
+        if (result.matches.isEmpty()) {
             matchIndex = 0
             pendingJump = false
         } else {
-            val safe = matchIndex.coerceIn(0, found.size - 1)
+            val safe = matchIndex.coerceIn(0, result.matches.size - 1)
             matchIndex = safe
             if (pendingJump) {
                 pendingJump = false
-                controller.selectRange(found[safe].start, found[safe].end)
+                controller.selectRange(result.matches[safe].start, result.matches[safe].end)
             }
         }
     }
@@ -335,11 +342,16 @@ fun EditorScreen(
                     canUndo = canUndo && !readOnly,
                     canRedo = canRedo && !readOnly,
                     findOpen = showFind,
+                    wrapLines = wrapLines,
                     onUndo = { controller.undo() },
                     onRedo = { controller.redo() },
                     onToggleFind = {
                         showFind = !showFind
                         if (showFind) pendingJump = true
+                    },
+                    onToggleWrap = {
+                        wrapLines = !wrapLines
+                        settings.editorWrapLines = wrapLines
                     },
                 )
             }
@@ -359,24 +371,55 @@ fun EditorScreen(
                         matchIndex = 0
                         pendingJump = true
                     },
+                    regex = regex,
+                    onRegexChange = {
+                        regex = it
+                        matchIndex = 0
+                        pendingJump = true
+                    },
+                    error = findError,
                     matchCount = matches.size,
                     matchIndex = matchIndex,
                     readOnly = readOnly,
                     onPrev = { selectMatch(matchIndex - 1) },
                     onNext = { selectMatch(matchIndex + 1) },
                     onReplace = {
-                        val target = matches.getOrNull(matchIndex)
-                        if (target != null && controller.replaceRange(target.start, target.end, replaceQuery)) {
+                        val target = matches.getOrNull(matchIndex) ?: return@FindReplacePanel
+                        val snapshot = controller.currentText()
+                        val replacement = if (regex) {
+                            val expanded = TextSearch.expandReplacement(
+                                snapshot, target, findQuery, replaceQuery, caseSensitive,
+                            )
+                            if (expanded.error != null) {
+                                scope.launch { snackbarHostState.showSnackbar(expanded.error) }
+                                return@FindReplacePanel
+                            }
+                            expanded.text.orEmpty()
+                        } else {
+                            replaceQuery
+                        }
+                        if (controller.replaceRange(target.start, target.end, replacement)) {
                             pendingJump = true
                             textVersion++
                         }
                     },
                     onReplaceAll = {
-                        val count = controller.replaceAll(findQuery, replaceQuery, caseSensitive)
-                        if (count > 0) {
-                            pendingJump = true
-                            textVersion++
-                            scope.launch { snackbarHostState.showSnackbar("已替换 $count 处") }
+                        scope.launch {
+                            val snapshot = controller.currentText()
+                            val result = withContext(Dispatchers.Default) {
+                                TextSearch.replace(snapshot, findQuery, replaceQuery, caseSensitive, regex)
+                            }
+                            if (result.error != null) {
+                                snackbarHostState.showSnackbar(result.error)
+                            } else if (result.count > 0) {
+                                if (controller.currentText() != snapshot) {
+                                    snackbarHostState.showSnackbar("文本已变化，请重新查找后替换")
+                                } else if (controller.replaceWholeText(result.text)) {
+                                    pendingJump = true
+                                    textVersion++
+                                    snackbarHostState.showSnackbar("已替换 ${result.count} 处")
+                                }
+                            }
                         }
                     },
                     onClose = { showFind = false },
@@ -395,6 +438,7 @@ fun EditorScreen(
                             fileName = entry.name,
                             text = current.text,
                             readOnly = current.readOnly,
+                            wrapLines = wrapLines,
                             palette = palette,
                             controller = controller,
                             onEdited = {
@@ -452,9 +496,11 @@ private fun EditorToolbar(
     canUndo: Boolean,
     canRedo: Boolean,
     findOpen: Boolean,
+    wrapLines: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onToggleFind: () -> Unit,
+    onToggleWrap: () -> Unit,
 ) {
     val c = Arke.colors
     Row(
@@ -485,6 +531,17 @@ private fun EditorToolbar(
             active = findOpen,
             onClick = onToggleFind,
         )
+        TextButton(
+            onClick = onToggleWrap,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.height(36.dp),
+        ) {
+            Text(
+                text = "换行",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (wrapLines) c.signal else c.ink,
+            )
+        }
     }
 }
 

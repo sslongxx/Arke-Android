@@ -38,6 +38,9 @@ internal fun FindReplacePanel(
     onReplacementChange: (String) -> Unit,
     caseSensitive: Boolean,
     onCaseSensitiveChange: (Boolean) -> Unit,
+    regex: Boolean,
+    onRegexChange: (Boolean) -> Unit,
+    error: String?,
     matchCount: Int,
     matchIndex: Int,
     readOnly: Boolean,
@@ -88,6 +91,16 @@ internal fun FindReplacePanel(
                     color = if (caseSensitive) c.signal else c.muted,
                 )
             }
+            TextButton(
+                onClick = { onRegexChange(!regex) },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = ".*",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (regex) c.signal else c.muted,
+                )
+            }
             IconButton(onClick = onPrev, enabled = matchCount > 0, modifier = Modifier.size(34.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arke_arrow_up),
@@ -112,6 +125,15 @@ internal fun FindReplacePanel(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+        if (error != null) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.labelSmall,
+                color = c.danger,
+                maxLines = 2,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+            )
         }
         if (!readOnly) {
             Row(

@@ -14,8 +14,11 @@ import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -26,10 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import com.arke.android.core.files.EditorTyping
 import com.arke.android.core.files.SyntaxKind
 import com.arke.android.core.files.TextEdit
 import com.arke.android.core.files.TextEditHistory
-import com.arke.android.core.files.TextSearch
 import com.arke.android.core.files.parseSyntaxSpans
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.ui.theme.ArkeColors
@@ -87,8 +90,8 @@ internal class EditorController {
     fun replaceRange(start: Int, end: Int, replacement: String): Boolean =
         view?.replaceRange(start, end, replacement) ?: false
 
-    fun replaceAll(query: String, replacement: String, caseSensitive: Boolean): Int =
-        view?.replaceAll(query, replacement, caseSensitive) ?: 0
+    fun replaceWholeText(newText: String): Boolean =
+        view?.replaceWholeText(newText) ?: false
 }
 
 /**
@@ -102,6 +105,7 @@ internal class CodeEditorView(
     text: String,
     readOnly: Boolean,
     initialPalette: EditorPalette,
+    initialWrapLines: Boolean,
 ) : FrameLayout(context) {
 
     var onEdited: (() -> Unit)? = null
@@ -132,6 +136,8 @@ internal class CodeEditorView(
     private var palette: EditorPalette = initialPalette
     private val sourceName: String = fileName
     private val readOnlyMode: Boolean = readOnly
+    private var wrapLines: Boolean = initialWrapLines
+    private var lineStartsCache: IntArray? = null
     private var pendingHighlight: Runnable? = null
     private var focusRequest: Runnable? = null
     private var suppressEdits = false
@@ -152,6 +158,7 @@ internal class CodeEditorView(
         }
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            lineStartsCache = null
             if (suppressEdits) return
             if (!applyingEdit) {
                 val inserted = s?.subSequence(start, start + count)?.toString().orEmpty()
@@ -190,7 +197,7 @@ internal class CodeEditorView(
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setHorizontallyScrolling(true)
+            setHorizontallyScrolling(!initialWrapLines)
             typeface = Typeface.MONOSPACE
             includeFontPadding = false
             setLineSpacing(0f, 1.18f)
@@ -242,16 +249,24 @@ internal class CodeEditorView(
         return true
     }
 
-    fun replaceAll(query: String, replacement: String, caseSensitive: Boolean): Int {
-        if (readOnlyMode || query.isEmpty()) return 0
+    fun replaceWholeText(newText: String): Boolean {
+        if (readOnlyMode) return false
         val before = currentText()
-        val after = TextSearch.replaceAll(before, query, replacement, caseSensitive)
-        if (after == before) return 0
-        val count = TextSearch.countMatches(before, query, caseSensitive)
-        applyProgrammatic(TextEdit(0, before, after))
-        history.record(TextEdit(0, before, after))
+        if (before == newText) return false
+        applyProgrammatic(TextEdit(0, before, newText))
+        history.record(TextEdit(0, before, newText))
         notifyHistory()
-        return count
+        return true
+    }
+
+    /** 编辑器的自动换行开关；关闭时与原来一样横向滚动，行号按逻辑行显示。 */
+    fun setWrapLines(next: Boolean) {
+        if (next == wrapLines) return
+        wrapLines = next
+        editor.setHorizontallyScrolling(!next)
+        editor.requestLayout()
+        refreshGutterWidth()
+        gutter.invalidate()
     }
 
     private fun applyProgrammatic(edit: TextEdit) {
@@ -289,6 +304,90 @@ internal class CodeEditorView(
         editor.highlightColor = next.selection.toArgb()
         if (lastRawLength > 0 || lastRaw.isNotEmpty()) applyRaw(lastRaw, lastRawLength)
         gutter.invalidate()
+    }
+
+    private fun lineStarts(): IntArray {
+        lineStartsCache?.let { return it }
+        val text = editor.text ?: return intArrayOf(0)
+        val starts = ArrayList<Int>(16)
+        starts += 0
+        for (i in 0 until text.length) {
+            if (text[i] == '\n') starts += i + 1
+        }
+        return starts.toIntArray().also { lineStartsCache = it }
+    }
+
+    private fun lineIndexAt(offset: Int): Int {
+        val starts = lineStarts()
+        var lo = 0
+        var hi = starts.size - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) ushr 1
+            if (starts[mid] <= offset) lo = mid else hi = mid - 1
+        }
+        return lo
+    }
+
+    private fun applyUserEdit(edit: EditorTyping.TypingEdit) {
+        val editable = editor.text ?: return
+        val start = edit.start.coerceIn(0, editable.length)
+        val end = edit.end.coerceIn(start, editable.length)
+        editable.replace(start, end, edit.text)
+        val length = editor.text?.length ?: 0
+        val selStart = edit.selectionStart.coerceIn(0, length)
+        val selEnd = edit.selectionEnd.coerceIn(0, length)
+        editor.setSelection(selStart, selEnd)
+        editor.bringPointIntoView(selEnd)
+    }
+
+    private fun insertNewline() {
+        val start = editor.selectionStart.coerceAtLeast(0)
+        val end = editor.selectionEnd.coerceAtLeast(0)
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        applyUserEdit(EditorTyping.newline(editor.text ?: return, lo, hi))
+    }
+
+    private fun insertIndent() {
+        val start = editor.selectionStart.coerceAtLeast(0)
+        val end = editor.selectionEnd.coerceAtLeast(0)
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        applyUserEdit(EditorTyping.indent(editor.text ?: return, lo, hi))
+    }
+
+    private fun handleCharInput(ch: Char): Boolean {
+        val start = editor.selectionStart.coerceAtLeast(0)
+        val end = editor.selectionEnd.coerceAtLeast(0)
+        if (start < 0 || end < 0) return false
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        return when (val action = EditorTyping.onChar(editor.text ?: return false, lo, hi, ch)) {
+            is EditorTyping.TypingAction.Replace -> {
+                applyUserEdit(action.edit)
+                true
+            }
+
+            EditorTyping.TypingAction.MoveOver -> {
+                val length = editor.text?.length ?: 0
+                val next = (lo + 1).coerceIn(0, length)
+                editor.setSelection(next)
+                true
+            }
+
+            EditorTyping.TypingAction.Ignore -> false
+        }
+    }
+
+    private fun handleCommitText(text: CharSequence): Boolean {
+        if (readOnlyMode) return false
+        val value = text.toString()
+        if (value == "\n" || value == "\r\n" || value == "\r") {
+            insertNewline()
+            return true
+        }
+        if (value.length == 1) return handleCharInput(value[0])
+        return false
     }
 
     fun recycle() {
@@ -386,7 +485,11 @@ internal class CodeEditorView(
     }
 
     private fun refreshGutterWidth() {
-        val lines = (editor.layout?.lineCount ?: 1).coerceAtLeast(1)
+        val lines = if (wrapLines) {
+            lineStarts().size.coerceAtLeast(1)
+        } else {
+            (editor.layout?.lineCount ?: 1).coerceAtLeast(1)
+        }
         val digits = lines.toString().length.coerceAtLeast(2)
         if (digits == gutterDigits) return
         gutterDigits = digits
@@ -404,11 +507,11 @@ internal class CodeEditorView(
     }
 
     private fun reportCursor() {
-        val layout = editor.layout ?: return
-        val max = minOf(editor.text?.length ?: 0, layout.text.length)
-        val pos = editor.selectionEnd.coerceIn(0, max)
-        val line = layout.getLineForOffset(pos)
-        val column = pos - layout.getLineStart(line) + 1
+        val length = editor.text?.length ?: return
+        val pos = editor.selectionEnd.coerceIn(0, length)
+        val starts = lineStarts()
+        val line = lineIndexAt(pos)
+        val column = pos - starts[line] + 1
         onCursor?.invoke(line + 1, column.coerceAtLeast(1))
     }
 
@@ -416,6 +519,33 @@ internal class CodeEditorView(
         override fun onSelectionChanged(selStart: Int, selEnd: Int) {
             super.onSelectionChanged(selStart, selEnd)
             reportCursor()
+        }
+
+        override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+            val base = super.onCreateInputConnection(outAttrs) ?: return null
+            return object : InputConnectionWrapper(base, true) {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    if (text != null && handleCommitText(text)) return true
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+        }
+
+        override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+            if (!readOnlyMode && event != null && event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_TAB -> {
+                        insertIndent()
+                        return true
+                    }
+
+                    KeyEvent.KEYCODE_ENTER -> {
+                        insertNewline()
+                        return true
+                    }
+                }
+            }
+            return super.onKeyDown(keyCode, event)
         }
     }
 
@@ -435,10 +565,19 @@ internal class CodeEditorView(
             val end = last.coerceIn(start, maxLine)
             val top = editor.paddingTop - editor.scrollY
             val x = w - gutterPad
+            val text = editor.text
             for (i in start..end) {
+                val lineStart = layout.getLineStart(i)
+                val label = if (wrapLines) {
+                    // 自动换行时，一个逻辑行会分成多个视觉行，只在第一行显示行号。
+                    if (lineStart != 0 && text?.getOrNull(lineStart - 1) != '\n') continue
+                    lineIndexAt(lineStart) + 1
+                } else {
+                    i + 1
+                }
                 val baseline = top + layout.getLineBaseline(i)
                 if (baseline < -gutterTextSize || baseline > height + gutterTextSize) continue
-                canvas.drawText((i + 1).toString(), x, baseline.toFloat(), gutterPaint)
+                canvas.drawText(label.toString(), x, baseline.toFloat(), gutterPaint)
             }
         }
     }
@@ -453,6 +592,7 @@ internal fun CodeEditor(
     fileName: String,
     text: String,
     readOnly: Boolean,
+    wrapLines: Boolean,
     palette: EditorPalette,
     controller: EditorController,
     onEdited: () -> Unit,
@@ -466,14 +606,17 @@ internal fun CodeEditor(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            CodeEditorView(context, fileName, text, readOnly, palette).also { view ->
+            CodeEditorView(context, fileName, text, readOnly, palette, wrapLines).also { view ->
                 view.onEdited = { latestEdited.value() }
                 view.onCursor = { line, column -> latestCursor.value(line, column) }
                 view.onHistoryChanged = { canUndo, canRedo -> latestHistory.value(canUndo, canRedo) }
                 controller.view = view
             }
         },
-        update = { view -> view.setPalette(palette) },
+        update = { view ->
+            view.setPalette(palette)
+            view.setWrapLines(wrapLines)
+        },
         onRelease = { view ->
             if (controller.view === view) controller.view = null
             view.recycle()
