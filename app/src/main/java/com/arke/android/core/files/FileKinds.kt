@@ -1,4 +1,8 @@
-package com.arke.android.core
+package com.arke.android.core.files
+
+import com.arke.android.core.storage.*
+import com.arke.android.core.prefs.*
+import com.arke.android.core.media.*
 
 /** 按扩展名判断预览方式；真正解析仍交给 Android 解码器或 Rust 内核。 */
 enum class FileKind { TEXT, IMAGE, RAW, SVG, VIDEO, AUDIO, PDF, EPUB, OFFICE, ARCHIVE, UNKNOWN }

@@ -57,7 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
-import com.arke.android.core.TrashItem
+import com.arke.android.core.storage.TrashItem
 import com.arke.android.ui.icons.ArkeNameIcon
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeDialog

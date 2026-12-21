@@ -97,11 +97,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import androidx.core.view.WindowCompat
 import com.arke.android.R
-import com.arke.android.core.AppSettings
-import com.arke.android.core.Entry
-import com.arke.android.core.LocalNode
-import com.arke.android.core.SafNode
-import com.arke.android.core.StorageNode
+import com.arke.android.core.prefs.AppSettings
+import com.arke.android.core.storage.Entry
+import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.SafNode
+import com.arke.android.core.storage.StorageNode
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeAccent
 import com.arke.android.ui.theme.ArkeDialog

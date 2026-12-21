@@ -1,4 +1,8 @@
-package com.arke.android.core
+package com.arke.android.core.media
+
+import com.arke.android.core.storage.*
+import com.arke.android.core.files.*
+import com.arke.android.core.prefs.*
 
 import android.content.Context
 import android.graphics.Bitmap

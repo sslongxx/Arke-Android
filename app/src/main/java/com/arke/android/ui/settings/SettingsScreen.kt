@@ -43,8 +43,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
-import com.arke.android.core.AppSettings
-import com.arke.android.core.PdfReaderChoice
+import com.arke.android.core.prefs.AppSettings
+import com.arke.android.core.prefs.PdfReaderChoice
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeAccent
 import com.arke.android.ui.theme.ArkeCard

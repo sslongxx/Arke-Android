@@ -47,8 +47,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
-import com.arke.android.core.Entry
-import com.arke.android.core.LocalNode
+import com.arke.android.core.storage.Entry
+import com.arke.android.core.storage.LocalNode
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskOperations
 import com.arke.android.nativebridge.ArkeNative

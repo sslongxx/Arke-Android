@@ -3,8 +3,8 @@ package com.arke.android.ui.trash
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.arke.android.core.StorageRepository
-import com.arke.android.core.TrashItem
+import com.arke.android.core.storage.StorageRepository
+import com.arke.android.core.storage.TrashItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

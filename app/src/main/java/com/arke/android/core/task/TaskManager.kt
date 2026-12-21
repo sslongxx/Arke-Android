@@ -7,7 +7,7 @@ import android.os.SystemClock
 import android.text.format.Formatter
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.arke.android.core.ConflictDecision
+import com.arke.android.core.storage.ConflictDecision
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred

@@ -16,9 +16,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
-import com.arke.android.core.Entry
-import com.arke.android.core.FileKind
-import com.arke.android.core.fileKindOf
+import com.arke.android.core.storage.Entry
+import com.arke.android.core.files.FileKind
+import com.arke.android.core.files.fileKindOf
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeFolder
 

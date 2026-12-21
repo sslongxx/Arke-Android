@@ -1,9 +1,9 @@
 package com.arke.android.core.task
 
-import com.arke.android.core.Entry
-import com.arke.android.core.FileNames
-import com.arke.android.core.LocalNode
-import com.arke.android.core.NodeIo
+import com.arke.android.core.storage.Entry
+import com.arke.android.core.files.FileNames
+import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.NodeIo
 import com.arke.android.nativebridge.ArkeNative
 import java.io.IOException
 import java.util.concurrent.CancellationException

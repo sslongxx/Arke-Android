@@ -1,8 +1,8 @@
 package com.arke.android.core.task
 
-import com.arke.android.core.ConflictDecision
-import com.arke.android.core.PasteCreated
-import com.arke.android.core.StorageNode
+import com.arke.android.core.storage.ConflictDecision
+import com.arke.android.core.storage.PasteCreated
+import com.arke.android.core.storage.StorageNode
 import java.util.concurrent.CancellationException
 
 /** 可进入任务中心的后台文件操作类型。 */

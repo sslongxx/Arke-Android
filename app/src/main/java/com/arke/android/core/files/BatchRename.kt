@@ -1,4 +1,8 @@
-package com.arke.android.core
+package com.arke.android.core.files
+
+import com.arke.android.core.storage.*
+import com.arke.android.core.prefs.*
+import com.arke.android.core.media.*
 
 /** 批量重命名规则：纯函数，界面可以直接用它生成预览。 */
 interface RenameRule {

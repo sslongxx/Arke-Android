@@ -1,4 +1,8 @@
-package com.arke.android.core
+package com.arke.android.core.files
+
+import com.arke.android.core.storage.*
+import com.arke.android.core.prefs.*
+import com.arke.android.core.media.*
 
 /** 文件名与压缩包命名相关的小工具（纯函数，便于单元测试）。 */
 object FileNames {

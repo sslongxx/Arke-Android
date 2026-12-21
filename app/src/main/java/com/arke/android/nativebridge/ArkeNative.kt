@@ -1,7 +1,7 @@
 package com.arke.android.nativebridge
 
-import com.arke.android.core.Entry
-import com.arke.android.core.SortOrder
+import com.arke.android.core.storage.Entry
+import com.arke.android.core.files.SortOrder
 import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject

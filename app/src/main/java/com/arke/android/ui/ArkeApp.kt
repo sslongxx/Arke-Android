@@ -14,8 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.arke.android.core.AppSettings
-import com.arke.android.core.Entry
+import com.arke.android.core.prefs.AppSettings
+import com.arke.android.core.storage.Entry
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskStatus
 import com.arke.android.ui.browser.BrowserScreen

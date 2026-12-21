@@ -61,7 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
-import com.arke.android.core.Entry
+import com.arke.android.core.storage.Entry
 import com.arke.android.ui.icons.ArkeEntryIcon
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeTextButton
