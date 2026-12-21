@@ -7,3 +7,8 @@ local.properties
 rust/target/
 captures/
 dist/
+keystore/
+keystore.properties
+*.jks
+*.p12
+*.keystore

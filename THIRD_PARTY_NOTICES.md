@@ -1,48 +1,31 @@
 # 第三方组件与开源许可声明
 
-Arke Android 自身以 **AGPL-3.0-only** 分发（完整文本见仓库根目录 [LICENSE](LICENSE)）。
-本文件列出项目使用、移植或派生的第三方作品及其许可。应用内暂未内置许可清单页，正式上架前需补齐。
+Arke Android 以 **AGPL-3.0-only** 分发，完整许可文本见仓库根目录 [LICENSE](LICENSE)。本文件列出项目使用、移植或派生的第三方作品及其许可条件。应用内暂未提供许可清单页面。
 
----
-
-## 1. Arke（Koimsurai/Arke）— AGPL-3.0-only
+## 1. Arke（Koimsurai/Arke）
 
 - 上游：<https://github.com/Koimsurai/Arke>
 - 版权：Copyright (C) 2026 Koimsurai 及 Arke 贡献者
 - 固定提交：`5336b7c2c0c8b4e9ecea9019e949df6c61feb747`（见 `rust/Cargo.toml`）
 - 许可：GNU Affero General Public License, version 3 only
 
-**复用方式**
+复用方式：
 
-1. **Rust 内核**：通过 cargo git 依赖直接复用 `arke-core`、`arke-formats`、`arke-remote` 等 crate，
-   `rust/arke-android-bridge` 只做 JNI 参数搬运与结果封装，未修改上游源码。
-   修改说明见 [NOTICE](NOTICE)。
-2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、
-   琥珀色分层文件夹图标、单色线框界面图标（共 244 个），以及 `app/src/main/java/com/arke/android/ui/theme/`
-   下的配色、文件夹色层、字体、圆角与强调色预设，均由原版桌面应用的设计规范与 SVG 模板转换而来：
-   涉及上游 `crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs` 等。
-   图标模板按原版 OKLCH 规则着色后转为 Android VectorDrawable，未复制其 Rust 源码。
-   这些派生素材同样以 **AGPL-3.0-only** 分发。
+1. **Rust 内核**：通过 cargo git 依赖直接使用 `arke-core`、`arke-formats`、`arke-remote` 等 crate。`rust/arke-android-bridge` 只负责 JNI 参数搬运与结果封装，未修改上游源码。修改说明见 [NOTICE](NOTICE)。
+2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、琥珀色分层文件夹图标和单色线框界面图标（共 244 个），以及 `app/src/main/java/com/arke/android/ui/theme/` 下的配色、文件夹色层、字体、圆角与强调色预设，均由原版桌面应用的设计规范与 SVG 模板转换而来，涉及上游 `crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs` 等。图标按原版 OKLCH 规则着色后转换为 Android VectorDrawable，未复制上游 Rust 源码。这些派生作品同样以 **AGPL-3.0-only** 分发。
 
-AGPL-3.0 要求分发修改版本时保留版权声明、注明修改并附完整许可文本；本仓库已通过
-[NOTICE](NOTICE) 与 [LICENSE](LICENSE) 满足。
+AGPL-3.0 要求分发修改版本时保留版权声明、注明修改并附完整许可文本。本仓库通过 [NOTICE](NOTICE) 与 [LICENSE](LICENSE) 满足上述要求。
 
----
-
-## 2. 轻阅查看器 / Leaf viewer（sslongxx/qingyue）— MIT
+## 2. 轻阅查看器 / Leaf viewer（sslongxx/qingyue）
 
 - 上游：<https://github.com/sslongxx/qingyue>
 - 版权：Copyright (c) 2026 sslongxx
-- 涉及文件：`app/src/main/java/com/arke/android/ui/preview/pdf/`
-  （`QingYuePdfView.kt`、`PdfZoomScrollView.kt`、`QingYuePdfOverviewView.kt`、`PdfOverviewSupport.kt`、
-  `PdfFastScroll.kt`、`NightFilter.kt`、`PdfBookmarks.kt`、`QingYuePdfPrefs.kt`、`QingYuePdfReader.kt`）
+- 许可：MIT
+- 涉及文件：`app/src/main/java/com/arke/android/ui/preview/pdf/` 下的 `QingYuePdfView.kt`、`PdfZoomScrollView.kt`、`QingYuePdfOverviewView.kt`、`PdfOverviewSupport.kt`、`PdfFastScroll.kt`、`NightFilter.kt`、`PdfBookmarks.kt`、`QingYuePdfPrefs.kt`、`QingYuePdfReader.kt`
 
-Arke Android 的「轻阅版」PDF 阅读器移植并改写了轻阅的阅读实现（PdfPageView、ZoomScrollView、
-PageOverviewView、PageOverviewGeometry、PageOverviewPainter、ThumbCache、FastScrollGeometry、
-FastScrollPainter、NightFilter、RenderWindow、Bookmarks、QuickSteps 等）。0.9.0 起对其 Compose 界面壳
-与原生绘制配色做了改写，使其跟随 Arke 主题与强调色；手势、渲染与阅读逻辑仍来自轻阅。
+Arke Android 的「轻阅版」PDF 阅读器移植并改写了轻阅的阅读实现，涉及 `PdfPageView`、`ZoomScrollView`、`PageOverviewView`、`PageOverviewGeometry`、`PageOverviewPainter`、`ThumbCache`、`FastScrollGeometry`、`FastScrollPainter`、`NightFilter`、`RenderWindow`、`Bookmarks` 与 `QuickSteps` 等模块。自 0.9.0 起，Compose 界面外壳与原生绘制配色已改写为跟随 Arke 主题与强调色；手势、渲染和阅读逻辑仍来自轻阅。
 
-```
+```text
 MIT License
 
 Copyright (c) 2026 sslongxx
@@ -66,85 +49,77 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
----
+## 3. Android Jetpack、Compose 与 Material
 
-## 3. Android Jetpack / Compose / Material — Apache-2.0
-
-依赖版本见 `gradle/libs.versions.toml`。以下组件以 **Apache License 2.0** 分发：
+版本见 `gradle/libs.versions.toml`。以下组件以 Apache License 2.0 分发：
 
 | 组件 | 用途 |
 | --- | --- |
-| `androidx.core:core-ktx` | 核心 Kotlin 扩展 |
+| `androidx.core:core-ktx` | Kotlin 核心扩展 |
 | `androidx.activity:activity-compose` | Compose 入口 Activity |
-| `androidx.lifecycle:lifecycle-runtime-ktx` / `lifecycle-viewmodel-compose` | 生命周期与 ViewModel |
+| `androidx.lifecycle:lifecycle-runtime-ktx`、`lifecycle-viewmodel-compose` | 生命周期与 ViewModel |
 | `androidx.documentfile:documentfile` | SAF 目录访问 |
 | `androidx.exifinterface:exifinterface` | EXIF 方向读取 |
-| `androidx.compose:compose-bom` 及 `ui` / `ui-graphics` / `material3` / `material-icons-extended` | Jetpack Compose 与 Material 3 界面 |
+| `androidx.work:work-runtime-ktx` | 后台索引调度 |
+| `androidx.compose:compose-bom` 及 `ui`、`ui-graphics`、`material3`、`material-icons-extended` | Jetpack Compose 与 Material 3 界面 |
 | `androidx.core:core`（FileProvider 等传递依赖） | 文件共享 |
 
 Apache-2.0 全文：<https://www.apache.org/licenses/LICENSE-2.0>
 
----
-
-## 4. Kotlin 与协程 — Apache-2.0
+## 4. Kotlin 与协程
 
 - Kotlin 标准库与编译器插件（`org.jetbrains.kotlin`）：Copyright JetBrains s.r.o.，Apache-2.0
-- `kotlinx.coroutines`（Compose / Lifecycle 传递依赖）：Copyright JetBrains s.r.o.，Apache-2.0
-
----
+- `kotlinx.coroutines`（经 Compose 与 Lifecycle 传递引入）：Copyright JetBrains s.r.o.，Apache-2.0
 
 ## 5. Rust 桥接层依赖
 
-- `jni` crate（<https://github.com/jni-rs/jni-rs>）：MIT / Apache-2.0 双许可
-- `arke-core`、`arke-formats` 及其传递依赖：来自 Koimsurai/Arke（AGPL-3.0-only）。
-- 压缩包解码（0.12.0 新增，均为纯 Rust、无外部命令行依赖）：
+- `jni` crate（<https://github.com/jni-rs/jni-rs>）：MIT OR Apache-2.0
+- `arke-core`、`arke-formats`、`arke-remote` 及其传递依赖：来自 Koimsurai/Arke，AGPL-3.0-only
+- 压缩包解码（0.12.0 新增，均为纯 Rust 实现，不依赖外部命令行工具）：
 
 | crate | 版本 | 用途 | 许可 |
 | --- | --- | --- | --- |
-| `rar-codec` | 0.7.0 | RAR4 / RAR5 解码（存储、LZ / Huffman、PPMd、固实包、RAR5 分卷） | Apache-2.0 |
+| `rar-codec` | 0.7.0 | RAR4 / RAR5 解码（存储、LZ、Huffman、PPMd、固实包、RAR5 分卷） | Apache-2.0 |
 | `lzma-rust2` | 0.26.x | tar.xz 的 XZ 解码 | Apache-2.0 |
-| `bzip2`（默认后端 `libbz2-rs-sys`） | 0.6.x / 0.2.x | tar.bz2 的 bzip2 解码 | MIT OR Apache-2.0；`libbz2-rs-sys` 为 bzip2-1.0.6 许可 |
+| `bzip2`（默认后端 `libbz2-rs-sys`） | 0.6.x / 0.2.x | tar.bz2 的 bzip2 解码 | MIT OR Apache-2.0；`libbz2-rs-sys` 采用 bzip2-1.0.6 许可 |
 | `ruzstd` | 0.9.x | tar.zst 的 zstd 解码 | MIT |
 | `tar` | 0.4.x | tar 流式解析 | MIT OR Apache-2.0 |
 | `memmap2` | 0.9.x | RAR 分卷只读内存映射 | MIT OR Apache-2.0 |
-| `serde` / `serde_json` | 1.x | 包内修改指令与 JSON 结果序列化 | MIT OR Apache-2.0 |
+| `serde`、`serde_json` | 1.x | 包内修改指令与 JSON 结果序列化 | MIT OR Apache-2.0 |
 
-- 网络位置（0.13.0 新增；SFTP 由 `russh` + `ring` 实现，WebDAV / FTP 由 `ureq` + `rustls` 实现）：
+- 网络位置（0.13.0 新增；SFTP 使用 `russh` 与 `ring`，WebDAV / FTP 使用 `ureq` 与 `rustls`）：
 
 | crate | 版本 | 用途 | 许可 |
 | --- | --- | --- | --- |
-| `arke-remote` | 上游固定提交 | SFTP / WebDAV / FTP 连接、目录、上传下载 | AGPL-3.0-only |
+| `arke-remote` | 上游固定提交 | SFTP / WebDAV / FTP 连接、目录读写、上传下载 | AGPL-3.0-only |
 | `russh` | 0.65.4 | SSH / SFTP 客户端（`ring` 加密后端） | Apache-2.0 |
 | `russh-sftp` | 3.0.1 | SFTP 协议编解码 | Apache-2.0 |
-| `russh-cryptovec` / `russh-util` | 0.62.0 / 0.52.0 | SSH 缓冲区与运行时工具 | Apache-2.0 |
-| `ring` | 0.17.14 | SSH 所需密码学原语（含少量汇编） | Apache-2.0 AND ISC |
-| `ureq` / `ureq-proto` | 3.6.0 / 0.7.2 | HTTP / HTTPS / WebDAV 客户端 | MIT OR Apache-2.0 |
-| `rustls` | 0.23.49 | TLS 实现（默认加密提供者为 `aws-lc-rs`） | Apache-2.0 OR ISC OR MIT |
+| `russh-cryptovec`、`russh-util` | 0.62.0 / 0.52.0 | SSH 缓冲区与运行时工具 | Apache-2.0 |
+| `ring` | 0.17.14 | SSH 使用的密码学原语（含少量汇编） | Apache-2.0 AND ISC |
+| `ureq`、`ureq-proto` | 3.6.0 / 0.7.2 | HTTP、HTTPS、WebDAV 客户端 | MIT OR Apache-2.0 |
+| `rustls` | 0.23.49 | TLS 实现，默认加密提供者为 `aws-lc-rs` | Apache-2.0 OR ISC OR MIT |
 | `rustls-webpki` | 0.103.17 | 证书路径校验 | ISC |
 | `webpki-roots` | 1.0.12 | 内置 Mozilla 根证书 | CDLA-Permissive-2.0 |
-| `aws-lc-rs` | 1.20.0 | `rustls` 的加密提供者（含 C / 汇编，构建时编译） | ISC AND (Apache-2.0 OR ISC) |
+| `aws-lc-rs` | 1.20.0 | `rustls` 的加密提供者（含 C 与汇编代码，构建时编译） | ISC AND (Apache-2.0 OR ISC) |
 | `tokio` | 1.55.0 | SSH 异步运行时 | MIT |
 | `roxmltree` | 0.21.3 | WebDAV XML（PROPFIND / multistatus）解析 | MIT OR Apache-2.0 |
 | `parking_lot` | 0.12.5 | 同步原语 | MIT OR Apache-2.0 |
 | `rust-i18n` | 4.2.4 | 上游错误文案 | MIT |
-| `md5` | 0.8.1 | 明文 FTP / WebDAV 摘要 | Apache-2.0 OR MIT |
-| `data-encoding` / `utf8-zero` | 2.11.1 / 0.8.1 | Base64 编码与字符串处理 | MIT / MIT OR Apache-2.0 |
+| `md5` | 0.8.1 | 明文 FTP 与 WebDAV 摘要 | Apache-2.0 OR MIT |
+| `data-encoding`、`utf8-zero` | 2.11.1 / 0.8.1 | Base64 编码与字符串处理 | MIT；MIT OR Apache-2.0 |
 | `flume` | 0.12.0 | 通道 | Apache-2.0 OR MIT |
 | `ssh-key` | 0.7.0-rc.12 | SSH 公钥与指纹 | Apache-2.0 OR MIT |
-| `curve25519-dalek` / `ed25519-dalek` / `subtle` | 5.1.0 / 3.0.0 / 2.6.1 | SSH 密钥交换与签名、常量时间比较 | BSD-3-Clause |
-| `sha2` / `hmac` / `aead` / `aes` / `aes-gcm` / `chacha20` / `poly1305` / `des` / `p256` / `p384` / `p521` / `zeroize` 等 | 随 `russh` / `rustls` 传递引入 | 密码学原语 | MIT OR Apache-2.0（部分为 Apache-2.0 OR MIT） |
+| `curve25519-dalek`、`ed25519-dalek`、`subtle` | 5.1.0 / 3.0.0 / 2.6.1 | SSH 密钥交换、签名与常量时间比较 | BSD-3-Clause |
+| `sha2`、`hmac`、`aead`、`aes`、`aes-gcm`、`chacha20`、`poly1305`、`des`、`p256`、`p384`、`p521`、`zeroize` 等 | 随 `russh`、`rustls` 传递引入 | 密码学原语 | MIT OR Apache-2.0（部分为 Apache-2.0 OR MIT） |
 
-  完整的 crate 依赖树与许可字段可用 `cd rust && cargo tree` / `cargo metadata` 查看。
-
----
+完整的 crate 依赖树与许可字段可通过 `cd rust && cargo tree` 或 `cargo metadata` 查看。各 crate 的许可全文随其源码分发，也可从 crates.io 对应版本页面获取。
 
 ## 6. 打包产物说明
 
-- `app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so` 由 `rust/arke-android-bridge` 交叉编译得到，
-  包含上述 Arke crate 的代码，受 AGPL-3.0-only 约束。
-- 其余图标、颜色与字体定义为本项目自制或派生素材，未引入第三方商业字体或付费素材。
+- `app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so` 由 `rust/arke-android-bridge` 交叉编译得到，包含上述 Arke crate 的代码，受 AGPL-3.0-only 约束。
+- `app/src/main/res/drawable/ic_arke_*.xml` 为从上游设计规范转换得到的派生图标；其余界面图标、颜色与字体定义由本项目自制，未引入第三方商业字体或付费素材。
+- Release APK 使用项目维护者保管的签名密钥签名，密钥库与口令不纳入版本控制。
 
----
+## 联系
 
-如需就许可问题联系维护者，请通过 GitHub 仓库的 Issue 反馈：
-<https://github.com/sslongxx/Arke-Android/issues>
+如对许可或归属有疑问，请通过 GitHub Issue 联系维护者：<https://github.com/sslongxx/Arke-Android/issues>

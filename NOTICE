@@ -18,32 +18,54 @@ https://github.com/sslongxx/Arke-Android
 Based on Arke (https://github.com/Koimsurai/Arke), Copyright (C) 2026 Koimsurai, licensed under
 the GNU Affero General Public License, version 3 only.
 
-Summary of changes (see README.md, CHANGELOG.md, THIRD_PARTY_NOTICES.md and the git history for
-the full description):
+The Android application in this repository is an independent, unofficial port. It reuses the
+upstream Rust crates through a JNI bridge and reimplements the user interface in Kotlin and Jetpack
+Compose. A complete record of changes is available in README.md, README.en.md, CHANGELOG.md,
+THIRD_PARTY_NOTICES.md, and the git history. The main changes are summarized below.
 
-- Added an Android application built with Kotlin and Jetpack Compose, with a Rust JNI bridge that
-  reuses arke-core and arke-formats (sorting, filtering, recursive search, persistent whole-device
-  index, archive listing/extraction, Markdown/text/Office/EPUB/image metadata/RAW preview).
-- Added a unified storage abstraction over local files and Android Storage Access Framework
-  documents, a touch-oriented file manager UI (multi-tab and dual-pane browsing, list/grid/photo
-  views, bookmarks and recent places, path jump, search highlighting and history, batch rename,
-  conflict prompts, properties, in-app trash, zip creation), and file previews for text, Markdown,
-  code, OOXML Office files, EPUB covers, images, camera RAW, SVG, audio, video, archives and PDF.
-- Added an integrated PDF reader adapted and rewritten from qingyue
-  (https://github.com/sslongxx/qingyue, MIT) for continuous scrolling, pinch zoom, page overview,
-  bookmarks and night modes; its UI has been restyled to follow the Arke theme.
-- Added a UI theme system and icon set derived from the original Arke desktop application's design
-  tokens and assets (crates/ui): semantic colors, light/dark palettes, accent colors, typography,
-  corner radii, folder color layers, colored file-type icons and wireframe UI icons converted from
-  upstream SVG templates into Android vector drawables. No upstream Rust UI source code is copied;
-  the derived icon assets and theme tokens are distributed under AGPL-3.0-only as well.
-- Fixed Android-side issues (image decode bounds checks, PDF file-descriptor handling, archive
-  extraction paths, and others) documented in CHANGELOG.md.
+1. Rust core reuse and bridge
+   Added rust/arke-android-bridge, a cdylib that links arke-core, arke-formats, and arke-remote at a
+   pinned upstream revision (5336b7c2c0c8b4e9ecea9019e949df6c61feb747) and exposes 38 JNI functions
+   for sorting, filtering, search, persistent indexing, archive listing and extraction, zip editing,
+   text preview and syntax highlighting, Office and EPUB metadata, image information, RAW preview,
+   and remote access over SFTP, WebDAV, and FTP. No upstream Rust source code is modified.
+
+2. Android application
+   Added an Android application with a StorageNode abstraction over local files, Android Storage
+   Access Framework documents, and remote locations, together with a Compose file manager UI:
+   multiple tabs, dual-pane browsing, list/grid/photo views, bookmarks and recent locations, path
+   navigation, search and filtering, batch rename, conflict prompts, properties, an in-app trash,
+   undo, share and open-with handling, home screen folder shortcuts, removable volume hot-plug,
+   session restore, permission revocation handling, a background task center with a foreground
+   service and notifications, persistent indexing, a text and code editor with encoding detection,
+   syntax highlighting, undo/redo, and find/replace, and a network location manager for SFTP,
+   WebDAV, and FTP with host key verification, insecure-transport confirmation, and optional
+   Android Keystore encryption of saved passwords.
+
+3. Previews
+   Added previews for text, Markdown, code, OOXML Office documents, EPUB covers, images, camera RAW
+   formats, SVG, audio, video, archives, and PDF. The PDF reader ("Qingyue" edition) is adapted and
+   rewritten from https://github.com/sslongxx/qingyue (MIT); see THIRD_PARTY_NOTICES.md for the
+   full license text. Its Compose UI and native drawing colors were rewritten to follow the Arke
+   theme and accent colors.
+
+4. Visual assets and design tokens
+   Derived a theme system and icon set from the upstream Arke desktop application's design tokens
+   and assets (crates/ui): semantic colors, light and dark palettes, accent colors, typography,
+   corner radii, folder color layers, colored file-type icons, and wireframe UI icons. The 244 icon
+   drawables were converted from upstream SVG templates into Android vector drawables using the
+   original OKLCH color rules. No upstream Rust UI source code is copied. These derived assets are
+   distributed under AGPL-3.0-only.
+
+5. Bug fixes and platform adaptation
+   Fixed Android-specific issues including image decode bounds checks, PDF file descriptor
+   handling, archive extraction paths, PDF bitmap cache reclamation, and directory stat overhead.
+   Details are recorded in CHANGELOG.md.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the
 GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
 See LICENSE for the full text.
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
-even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
-Affero General Public License for more details.
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+General Public License for more details.

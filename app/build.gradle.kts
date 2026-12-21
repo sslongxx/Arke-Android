@@ -1,10 +1,27 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+// 正式签名：仓库根目录 keystore.properties（不入库），或环境变量
+// ARKE_KEYSTORE_FILE / ARKE_KEYSTORE_PASSWORD / ARKE_KEY_ALIAS / ARKE_KEY_PASSWORD。
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(property: String, env: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "ARKE_KEYSTORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "ARKE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "ARKE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "ARKE_KEY_PASSWORD")
 
 android {
     namespace = "com.arke.android"
@@ -22,8 +39,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

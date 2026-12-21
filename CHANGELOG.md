@@ -36,6 +36,7 @@
   `contentUri` 补齐 `RemoteNode` 分支；`Trash` 拒绝远程项目。
 - `AndroidManifest.xml` 新增 `android.permission.INTERNET`（仅在用户打开网络位置时联网，无后台上传）；`MainActivity.onCreate` 初始化 `RemoteSession`。
 - JNI 符号 25 → 38 个（新增 13 个 `nativeRemote*`）；`libarke_android.so` 因引入 TLS / SSH 栈增大到约 17.2 MB（arm64-v8a）/ 18.6 MB（x86_64）。
+- 新增正式签名构建：`assembleRelease` 从仓库根目录 `keystore.properties`（不入库）或环境变量读取签名配置，密钥库使用 PKCS12、RSA 4096 位、别名 `Arke Android Key`；调试签名与正式签名不同，切换时需先卸载调试版。
 - 版本号 `0.13.0`（versionCode 25）。
 
 ### 说明 / 已知限制
