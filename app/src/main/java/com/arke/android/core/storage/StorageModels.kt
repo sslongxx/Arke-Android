@@ -14,7 +14,14 @@ data class Entry(
     val subtitle: String? = null,
     /** 进入该项需要「所有文件访问」权限。 */
     val requiresAllFilesAccess: Boolean = false,
+    /** 不是真实文件/文件夹、点击后触发界面动作的特殊项（例如「添加网络位置」）。 */
+    val action: EntryAction? = null,
 )
+
+/** 存储位置页里的特殊动作项。 */
+enum class EntryAction {
+    ADD_REMOTE,
+}
 
 /** 当前浏览位置。Android 没有盘符：虚拟的存储位置页 + 统一的目录节点（本机或 SAF）。 */
 sealed interface Place {

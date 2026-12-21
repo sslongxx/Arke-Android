@@ -7,13 +7,16 @@ import com.arke.android.core.files.RenamePlan
 import com.arke.android.core.files.ZipCreator
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.NodeIo
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.task.TaskFinished
 import com.arke.android.core.task.TaskKind
 import com.arke.android.core.task.TaskResult
 import com.arke.android.core.task.TaskSpec
 import com.arke.android.core.task.UndoOp
 import java.io.IOException
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -76,13 +79,47 @@ internal fun BrowserViewModel.deleteSelected() {
     val entries = selectedEntries()
     if (entries.isEmpty()) return
     val paneId = activePaneId()
+    // 网络位置没有回收站：删除是永久的，单独走永久删除任务（不可撤销）
+    val (remoteEntries, localEntries) = entries.partition { it.node is RemoteNode }
+    if (remoteEntries.isNotEmpty()) {
+        submitTask(
+            TaskSpec(
+                kind = TaskKind.DELETE,
+                title = "永久删除（${remoteEntries.size} 项）",
+            ) { ctx ->
+                var deleted = 0
+                val failures = mutableListOf<String>()
+                for ((index, entry) in remoteEntries.withIndex()) {
+                    coroutineContext.ensureActive()
+                    ctx.detail("${index + 1}/${remoteEntries.size}：${entry.name}")
+                    try {
+                        entry.node.delete()
+                        deleted++
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        failures += "${entry.name}：${t.message ?: t.javaClass.simpleName}"
+                    }
+                }
+                val message = when {
+                    deleted == 0 -> "删除失败：${failures.firstOrNull() ?: "未知原因"}"
+                    failures.isNotEmpty() ->
+                        "已永久删除 $deleted 项，${failures.size} 项失败：${failures.first()}"
+                    else -> "已永久删除 $deleted 项"
+                }
+                TaskResult(message = message, clearSelectionPaneId = paneId)
+            },
+        )
+        if (localEntries.isEmpty()) return
+    }
+    val trashEntries = if (remoteEntries.isEmpty()) entries else localEntries
     submitTask(
         TaskSpec(
             kind = TaskKind.TRASH,
-            title = "移到回收站（${entries.size} 项）",
+            title = "移到回收站（${trashEntries.size} 项）",
         ) { ctx ->
             val outcome = repo.moveToTrash(
-                entries = entries,
+                entries = trashEntries,
                 onProgress = { detail -> ctx.detail(detail) },
                 onBytes = { done, total -> ctx.bytes(done, total) },
             )

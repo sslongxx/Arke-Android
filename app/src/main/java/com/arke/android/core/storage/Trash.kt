@@ -201,6 +201,9 @@ class TrashStore(private val context: Context) {
                     put("treeUri", node.treeUri.toString())
                     put("segments", JSONArray(node.segments))
                 }
+
+                // 远程位置不经过回收站（界面会走永久删除），这里仅保证分支穷举
+                is RemoteNode -> throw IOException("网络位置上的项目不支持移入回收站")
             }
         }
         File(dir, "meta.json").writeText(meta.toString())

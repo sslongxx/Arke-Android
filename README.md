@@ -5,14 +5,33 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84)](https://developer.android.com)
 
 把 [Koimsurai/Arke](https://github.com/Koimsurai/Arke) 的 **Rust 内核与视觉体系**搬到 Android 的非官方移植项目。
-桌面版 Arke 用 Rust 写核心、用 GPUI 写界面；本项目复用它的 `arke-core` / `arke-formats`（排序、筛选、搜索、索引、
-压缩包、文本/Office/EPUB/图片信息等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
+桌面版 Arke 用 Rust 写核心、用 GPUI 写界面；本项目复用它的 `arke-core` / `arke-formats` / `arke-remote`（排序、筛选、搜索、索引、
+压缩包、文本/Office/EPUB/图片信息、SFTP / WebDAV / FTP 等），在 Android 上用 Kotlin + Jetpack Compose 重新实现文件管理器界面，
 并按原版 Arke 的设计规范（三层底色、语义色、强调色、图标与字体圆角）重做了整套外观。
 
-当前版本：**0.12.0**（毛坯阶段，功能可用但仍在快速迭代）。
+当前版本：**0.13.0**（毛坯阶段，功能可用但仍在快速迭代）。
 下载：[Releases](https://github.com/sslongxx/Arke-Android/releases)（debug 签名 APK）。
 
 ---
+
+## 0.13.0 亮点（网络位置）
+
+- **SFTP / WebDAV / FTP**：复用上游 `arke-remote`——SFTP 基于 `russh`（ring 后端）并用 `known_hosts` 校验主机指纹；
+  WebDAV 走 `arke-remote::dav` + 自实现的 `ureq` 传输（rustls + Mozilla 根证书）；FTP 为上游内置实现。
+- **连接管理**：右上角「更多 → 网络位置…」可添加 / 编辑 / 删除连接（名称、协议、主机、端口、用户名、起始文件夹）；
+  已保存的连接直接出现在「存储位置」页，另有一个「添加网络位置」入口。勾选「记住密码」时用 Android Keystore
+  的 AES-256-GCM 加密保存，不勾选则不落盘；首次连接确认主机指纹（变化时给出中间人攻击警示），
+  FTP / 纯 HTTP 明文协议连接前二次确认。
+- **浏览与操作**：远程目录放进统一的 `StorageNode`（`RemoteNode`），可浏览、路径跳转（`sftp://…`、`https://…` 等）、
+  书签 / 最近 / 会话恢复、双栏、筛选与按名称递归搜索；支持新建文件夹、重命名 / 批量重命名、永久删除（不进回收站）、
+  复制 / 移动（本机 ↔ 远程、远程 ↔ 远程，同一服务器内移动直接改名）、压缩为 zip 上传、属性（SHA-256 与目录统计）。
+- **预览与编辑**：文本 / Office / 图片 / RAW / SVG / EPUB / 音视频 / PDF（系统与轻阅）/ 压缩包只读浏览都可用，
+  远程文件先取到本机缓存（按修改时间 / 大小复用）再走原有预览管线；文本编辑保存为整份上传；
+  分享与「用其他应用打开」使用缓存副本的 FileProvider 地址。
+- **隐私**：0.13.0 起声明 `INTERNET` 权限，仅在你主动打开远程连接时访问网络；连接配置存应用私有 SharedPreferences，
+  `known_hosts` 与下载缓存在应用私有目录，应用不做任何后台联网。
+- **测试与许可**：Rust 单测 31 → 33 项（错误码映射、WebDAV 同服务器重定向）；Kotlin 单测 88 → 94 项（URL 拼接 / 解析 / 连接配置）；
+  新增依赖 `arke-remote`（AGPL-3.0，同一固定 rev）、`ureq` 3.6（rustls）及其传递依赖，许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 0.12.0 亮点（压缩包深化）
 
@@ -29,7 +48,7 @@
 - **浏览改进**：按路径列目录、目录归并与隐藏目录补全、顶部统计（格式 / 文件数 / 文件夹数 / 解压后大小 / 是否加密 /
   是否可编辑）、加密条目点开再输密码；SAF 压缩包 ≤ 64 MB 复制到缓存后同样可浏览、预览（只读）。
 - **许可与实现**：全部纯 Rust 内置（`rar-codec` Apache-2.0、`lzma-rust2`、`bzip2`、`ruzstd`、`tar`），
-  不依赖外部命令行或其它 App；不声明 `INTERNET` 权限。
+  不依赖外部命令行或其它 App；0.12.0 时应用不声明 `INTERNET` 权限（0.13.0 起为网络位置新增）。
 - **测试**：Rust 单测 27 → 31 项，Kotlin 单测 80 → 88 项（新增压缩包目录归并、分卷命名等）。
 
 ## 0.11.1 亮点（编辑体验）
@@ -87,7 +106,7 @@
 - **任务面板**：顶栏菜单「任务」与活动任务条；查看进行中 / 最近任务，可取消、清除已完成。
 - **同名冲突**：冲突时任务挂起，对话框在任何页面弹出，同时发高优先级通知；回答后继续，可勾选后续沿用。
 - **中断提示**：应用在任务完成前被关闭时，下次启动提示哪些任务被中断。
-- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项，0.11.0 增至 65 项，0.11.1 增至 80 项，0.12.0 增至 88 项）。
+- **工程化**：GitHub Actions（Kotlin 编译与单测 + Rust `cargo test`）与首批 21 项 Kotlin 单元测试（0.10.3 增至 39 项，结构整理后 48 项，0.11.0 增至 65 项，0.11.1 增至 80 项，0.12.0 增至 88 项，0.13.0 增至 94 项）。
 
 ## 0.9.1 修复（真机测试反馈）
 
@@ -115,21 +134,24 @@
 ## 功能特性
 
 ### 浏览与组织
-- **存储位置首页**：内部存储、可移除 SD 卡 / U 盘（Android 11+ 用 `StorageManager` 发现，支持热插拔自动增删与提示）、应用专属目录，带容量副标题。
-- **目录浏览**：本机路径（`File`）与 SAF 授权目录统一在 `StorageNode` 后面；路径副标题、回首页、隐藏文件开关。
+- **存储位置首页**：内部存储、可移除 SD 卡 / U 盘（Android 11+ 用 `StorageManager` 发现，支持热插拔自动增删与提示）、应用专属目录、
+  已保存的网络位置连接（SFTP / WebDAV / FTP）与「添加网络位置」入口，带容量或协议副标题。
+- **目录浏览**：本机路径（`File`）、SAF 授权目录与网络位置统一在 `StorageNode` 后面；路径副标题、回首页、隐藏文件开关。
 - **多标签页与双栏**：标签条可新建 / 切换 / 关闭；手机上下分栏、宽屏（≥ 600dp）左右分栏；
   两栏各自独立浏览 / 搜索 / 多选，支持「复制到另栏 / 移到另栏」，点栏标题切换活动栏。
 - **三种视图**：列表 / 网格 / 照片。照片视图按月分组、按原比例不裁切；列表行与网格块显示缩略图。
 - **每文件夹记忆**：每个文件夹记住自己的视图与排序；未设过的文件夹沿上级继承。
 - **书签与最近**：收藏当前文件夹；自动记录最近 30 个访问目录；底部面板一键打开。
-- **路径跳转**：输入绝对路径、`内部存储/…`、SD 卡名、`应用专属目录/…` 或相对当前目录的 `../文件夹` 直接跳转。
+- **路径跳转**：输入绝对路径、`内部存储/…`、SD 卡名、`应用专属目录/…`、相对当前目录的 `../文件夹`，
+  或远程地址（`sftp://用户@主机/路径`、`https://…`、`http://…`、`ftp://…`）直接跳转。
 - **会话恢复**：标签页 / 位置栈 / 选中项 / 双栏 / 隐藏文件开关随操作落盘，进程被回收后重开自动恢复。
 - **权限回收检测**：权限在后台被收回时，受保护卷上的页面退回「存储位置」，失效的剪贴板与预览一并清理。
 
 ### 搜索与索引
 - **当前目录筛选**：复用 `arke-core::filter`，支持 `ext:` `size:` `dm:` `type:` `file:` `folder:` 与 `*`/`?` 通配；
   名称匹配依次尝试字面、拼音首字母、模糊回退，并显示命中和近似匹配数。
-- **递归搜索**：本机路径走 `SearchService` + `RealFs`；SAF 目录逐层遍历后调用内核匹配；支持 `content:` 内容搜索。
+- **递归搜索**：本机路径走 `SearchService` + `RealFs`；SAF 目录与网络位置逐层遍历后调用内核匹配（远程按名称，不支持 `content:`）；
+  本机路径支持 `content:` 内容搜索。
 - **全盘持久索引**：内部存储 / 可移除卷建立后台索引，缓存到应用私有目录，启动后 mmap 读取并增量刷新；
   搜索页「全盘搜索」即输即搜，结果带所在路径；菜单可手动重建索引。索引由 WorkManager 后台维护
   （开始扫描后的一次性保活任务 + 12 小时定期刷新）。
@@ -138,6 +160,8 @@
 ### 文件操作
 - 新建文件夹、重命名、批量重命名（加序号 / 查找替换，实时预览）、复制 / 移动（剪贴板 + 粘贴到此）、
   移入回收站（自建回收站，支持还原 / 永久删除 / 清空）、分享、打开方式、属性（SHA-256、文件夹统计）。
+- **网络位置操作**：远程连接可新建文件夹、重命名、永久删除（危险确认，不进回收站）、复制 / 移动（跨本机 / 远程与同服务器改名）、
+  压缩为 zip 上传、文本编辑保存（整份上传）；单文件上传 / 下载期间暂不能取消，任务进度按文件粒度汇报。
 - **后台任务**：复制 / 移动 / 删除 / 压缩 / 解压走任务中心（前台服务 + 通知 + 任务面板），切后台或锁屏不中断，
   可取消；解压离开压缩包页面也会继续。
 - **可靠性**：同卷删除 / 还原 / 移动直接 `renameTo` 秒完成；删除、重命名、新建、粘贴后可「撤销」；
@@ -148,7 +172,8 @@
 
 ### 文本 / 代码编辑
 - **编辑入口**：文本 / Markdown / 配置 / 网页 / 常见源码（`FileKind.TEXT`，80 余种扩展名与无扩展名文件）预览页顶栏「编辑」。
-- **保存与编码**：本机临时文件替换、SAF 覆盖写入；自动识别 UTF-8 / UTF-8 BOM / UTF-16 LE·BE（含无 BOM）/ GB18030，
+- **保存与编码**：本机临时文件替换、SAF 覆盖写入、网络位置整份上传（关闭输出流时上传，失败会报错）；
+  自动识别 UTF-8 / UTF-8 BOM / UTF-16 LE·BE（含无 BOM）/ GB18030，
   顶栏切换保存编码；只读文件进入只读模式；超过 4 MB 或二进制文件给出说明。
 - **编辑体验**：行号、等宽字体、语法高亮（注释 / 字符串 / 数字 / 关键字）、光标行列、已修改标记、
   未保存返回确认；撤销 / 重做（连续输入合并、最多 100 步）；纯文本查找 / 替换（区分大小写、替换当前 / 全部）；
@@ -166,7 +191,10 @@
 - **压缩包**：支持 zip / 7z / tar / tar.gz / tar.xz / tar.bz2 / tar.zst / RAR4·RAR5 与 zip / 7z / RAR 分卷；
   逐层进入目录、取内部文件到缓存用内置预览器打开（单文件上限 128 MB）、整包解压到同名文件夹或自选本机目录
   （后台任务、进度通知、可取消）；加密 zip / 7z 弹密码框；zip 包内可新建文件夹、添加文件、重命名、删除
-  （整包原子重写）；SAF 压缩包 ≤ 64 MB 复制到缓存后只读浏览。
+  （整包原子重写）；SAF 压缩包 ≤ 64 MB 复制到缓存后只读浏览；网络位置上的压缩包先取到本机缓存只读浏览
+  （解压与包内修改请先下载到本机）。
+- **网络位置预览**：远程文件按需取到本机缓存（按修改时间 / 大小复用，Rust 侧管理）；视频 / 音频 / 「用其他应用打开」/ 分享
+  使用缓存副本的 FileProvider 地址。
 - **PDF**：内置「轻阅版」阅读器（移植自 [sslongxx/qingyue](https://github.com/sslongxx/qingyue)，MIT）：
   连续滚动、16%–400% 双指缩放、双击缩放、页面总览、跳页、书签、右侧快速滚动条、三档夜间、
   适应宽度、锁定倍率、阅读常亮、按文档记住页码与倍率；设置里可切回 Arke 原生逐页预览。
@@ -198,6 +226,8 @@ app/                             Kotlin + Jetpack Compose
     BrowserVolumes.kt            权限回收与可移除卷热插拔；BrowserIndex.kt 索引生命周期
     BrowserSystemBridge.kt       分享接收 / 用 Arke 打开 / 固定到桌面 / 路径跳转
     BrowserChrome.kt             标签条、栏标题、位置面板、跳转对话框
+    BrowserRemote.kt             网络位置连接流程（登录 / 主机指纹 / 明文确认）与连接管理
+    RemoteDialogs.kt             网络位置管理 / 编辑 / 密码 / 主机指纹 / 明文确认对话框
     EntryViews.kt / SelectionBar.kt / BrowserDialogs.kt / OperationDialogs.kt
     SearchBars.kt / SearchResults.kt / SearchHighlight.kt
   ui/preview/                    预览分派与文档类（PreviewScreen）、图片（ImagePreview）、
@@ -208,9 +238,11 @@ app/                             Kotlin + Jetpack Compose
                                  编辑页（EditorScreen）、查找 / 替换面板（FindReplacePanel）
   ui/trash/                      回收站页面
   ui/tasks/                      任务面板与活动任务条
-  core/storage/                  StorageModels（Entry / Place / 结果模型）、StorageRepository、StorageNode、
+  core/storage/                  StorageModels（Entry / Place / 结果模型）、StorageRepository、StorageNode（含 RemoteNode）、
                                  StorageVolumes（卷枚举与热插拔监听）、VolumeRoots（卷根/路径解析纯函数）、
                                  NodeIo、Trash、AllFilesAccess
+  core/remote/                   网络位置协议 / URL 工具（RemoteModels）、连接存储与 Keystore 加密（RemoteStore）、
+                                 原生调用封装与进程级初始化（RemoteClient / RemoteSession）
   core/files/                    文件名/类型/排序筛选、搜索词解析（SearchQuery）、批量重命名、属性检查、ZipCreator、
                                  压缩包目录归并（ArchiveListing）、文本编解码（TextCodec）、语法分词解析（SyntaxTokens）、
                                  文本读写（TextFileStore）、查找替换（TextSearch）、撤销重做栈（TextEditHistory）
@@ -221,7 +253,7 @@ app/                             Kotlin + Jetpack Compose
   core/task/                     任务中心：TaskManager、前台 TaskService、通知、解压/接收任务（+ 并发/队列管理）
   nativebridge/                  ArkeNative（JNI 入口 + JSON 快照解析）+ NativeModels（数据类）
         │
-        │ JNI（25 个导出符号）
+        │ JNI（38 个导出符号）
         ▼
 rust/arke-android-bridge          cdylib，只做参数搬运与 HTML/JSON 产出
   src/lib.rs                     JNI 导出
@@ -232,9 +264,10 @@ rust/arke-android-bridge          cdylib，只做参数搬运与 HTML/JSON 产�
   src/formats.rs                 Office / EPUB 封面 / 压缩包目录 HTML / 图片信息 / RAW 预览（+ 单测）
   src/archive.rs                 压缩包按路径列目录、后台解压、取单文件、zip 包内增删改名、密码与错误码（+ 单测）
   src/archive/extra.rs           tar.xz / bz2 / zst 与 RAR4 / RAR5 的纯 Rust 解码、分卷续卷、解压（+ 单测）
+  src/remote.rs                  网络位置：arke-remote 会话、ureq WebDAV 传输、known_hosts、错误码映射（+ 单测）
         │ cargo git 依赖，固定 rev
         ▼
-arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61feb747）
+arke-formats / arke-core / arke-remote @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61feb747）
 ```
 
 - 搜索采用**快照轮询**：Rust 后台线程遍历并写 `Snapshot`，Kotlin 每 120 ms 调 `nativeSearchPoll()` 取 JSON，
@@ -259,7 +292,7 @@ arke-formats / arke-core @ Koimsurai/Arke（5336b7c2c0c8b4e9ecea9019e949df6c61fe
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-本次发布的调试包在 `dist/arke-android-0.12.0-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
+本次发布的调试包在 `dist/arke-android-0.13.0-debug.apk`（`dist/` 不入库，发布时附在 Releases）。
 
 ### 重新编译 Rust 桥接层
 
@@ -274,8 +307,8 @@ export ANDROID_NDK_HOME=/path/to/android-ndk
 ### 单元测试
 
 ```bash
-./gradlew :app:testDebugUnitTest   # Kotlin 88 项
-cd rust && cargo test              # Rust 31 项（不依赖 Android）
+./gradlew :app:testDebugUnitTest   # Kotlin 94 项
+cd rust && cargo test              # Rust 33 项（不依赖 Android）
 ```
 
 ### 安装到设备
@@ -298,12 +331,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 目标系统 | Android 16（API 36） |
 | ABI | arm64-v8a、x86_64 |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.12.0（versionCode 24） |
+| 当前版本 | 0.13.0（versionCode 25） |
 
 - **所有文件访问权限**：Android 11+ 使用 `MANAGE_EXTERNAL_STORAGE`（跳转系统设置页开启）；Android 8–10 申请
   `READ/WRITE_EXTERNAL_STORAGE`。未授权时可先使用应用专属目录，或通过 SAF 授权单个文件夹。
-- **网络**：应用不声明 `INTERNET` 权限，预览使用本地渲染、不上传文件；WorkManager 合并清单只带入 `ACCESS_NETWORK_STATE`（查询网络状态）。
-- **数据**：设置、书签、最近位置、搜索历史、会话状态、索引、缩略图缓存、回收站都保存在应用私有目录，卸载即清空。
+- **网络**：0.13.0 起声明 `INTERNET` 权限，仅在你添加并打开 SFTP / WebDAV / FTP 网络位置时访问网络；
+  本机与 SAF 的浏览、预览、压缩与后台任务都不联网，也没有后台上传；WorkManager 合并清单另带入
+  `ACCESS_NETWORK_STATE`（查询网络状态）、`WAKE_LOCK` 与 `RECEIVE_BOOT_COMPLETED`。
+- **数据**：设置、书签、最近位置、搜索历史、会话状态、索引、缩略图缓存、回收站都保存在应用私有目录，卸载即清空；
+  网络位置的连接配置存 SharedPreferences（`arke_remotes`），记住的密码用 Android Keystore 的 AES-256-GCM 密钥加密后另存
+  （`arke_remote_secrets`），`known_hosts` 存 `files/remote/known_hosts`，下载缓存在 `cache/remote`。
 
 ---
 
@@ -313,8 +350,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 顶栏：返回上级 / 位置标题与路径（可点开路径跳转）/ 视图切换 / 搜索 / 书签 / 更多菜单。
 - 长按文件或文件夹进入多选；底栏提供复制、移动、重命名、删除、分享、压缩、属性；
   双栏时还提供「复制到另栏 / 移到另栏」。
-- 右上角 ⋮ 菜单：新建文件夹、打开授权文件夹（SAF）、双栏模式、关闭当前标签页、视图、显示隐藏文件、
+- 右上角 ⋮ 菜单：新建文件夹、打开授权文件夹（SAF）、网络位置（管理 SFTP / WebDAV / FTP 连接）、双栏模式、关闭当前标签页、视图、显示隐藏文件、
   重建全盘索引、排序、任务、回收站、设置、关于；在文件夹内还有「添加书签」「固定当前文件夹到桌面」。有任务运行时顶栏下方会出现活动任务条。
+- 网络位置：在「存储位置」页点已保存的连接（首次连接按需输入密码、确认主机指纹 / 明文传输），或点「添加网络位置」/ 菜单「网络位置…」
+  新增连接；输入 `sftp://用户@主机/目录` 之类的地址也可在「跳转路径」里直接打开。远程文件可预览、复制 / 移动、重命名、压缩；
+  删除是永久的，不进回收站。
 - 系统入口：其他应用分享文件 / 文本给 Arke → 保存到 `下载/Arke`；在「打开方式」里选 Arke 可直接预览文件；
   桌面文件夹快捷方式点击后直接进入该目录。
 - 预览页顶栏返回，正文区按文件类型自动分派；文本 / 代码预览页顶栏点「编辑」进入编辑器，可切换编码并保存；压缩包页可逐层进入、预览内部文件、「解压」或菜单里「解压到…」，可编辑的 zip 还可在菜单里新建文件夹 / 添加文件、行内重命名 / 删除；设置页可切换主题与强调色。
@@ -323,25 +363,32 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 已验证 / 未验证
 
-- **已验证（构建与自测）**：`cargo test` 31 项通过；Kotlin 单元测试 88 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（25 个 JNI 符号）；
+- **已验证（构建与自测）**：`cargo test` 33 项通过；Kotlin 单元测试 94 项通过；`scripts/build-rust.sh` 产出两个 ABI 的 `.so`（38 个 JNI 符号，其中 13 个 `nativeRemote*`）；
   `:app:compileDebugKotlin` 与 `:app:assembleDebug` 通过；APK 内确认两个 ABI 的 `.so`、244 个 `ic_arke_*` 资源、
-  `MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider，
+  `INTERNET`、`MANAGE_EXTERNAL_STORAGE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS` 等权限、任务服务与 FileProvider，
   以及 `MainActivity` 的 VIEW（content/file）、SEND、SEND_MULTIPLE 意图过滤器、`singleTask` 与 WorkManager 的合并清单组件。
 - **真机确认**：0.2.0 权限与基本浏览、0.3.0 全盘索引（6914 项）、0.5.4 轻阅 PDF 修复；
   0.9.0 于 2026-12-21 在 Android 9 设备（iFLYTEK CB-C6-STU，192 MB heap）完成首轮真机测试：
   20,000 文件目录加载 1.4–1.6 s、筛选 159 ms、整文件夹回收站 163 ms、四个 2.6–686 MB PDF 可打开与翻页、
-  大目录滚动加权约 57 fps、APK 无 INTERNET 权限；测试报告指出 PDF 退出后内存回退不足、目录项 stat 偏多，已在 0.9.1 修复。
+  大目录滚动加权约 57 fps、APK 无 INTERNET 权限（0.12.0 及以前；0.13.0 起为网络位置新增 `INTERNET`）；测试报告指出 PDF 退出后内存回退不足、目录项 stat 偏多，已在 0.9.1 修复。
 - **尚未实机走查**：0.4.0 起的视图/缩略图/文件夹记忆、0.5.x 轻阅阅读器其余功能、0.6.0 操作可靠性、
   0.7.0 压缩包/RAW/SVG 预览、0.8.0 标签页/双栏/书签/路径跳转、0.9.1 的修复效果、0.10.0 的后台任务与通知、
   0.10.1 的分享接收 / 打开方式 / 桌面快捷方式、0.10.2 的 SD 卡 / U 盘热插拔（需要可移除存储设备）、
-  0.10.3 的权限回收 / 会话恢复 / 后台索引 / 横屏与折叠屏布局、0.11.0 的文本 / 代码编辑（输入、编码切换、保存、只读与大文件提示）、0.11.1 的撤销 / 重做与查找替换、0.12.0 的 RAR / tar 压缩格式、加密包密码、解压到自选目录与 zip 包内编辑。
+  0.10.3 的权限回收 / 会话恢复 / 后台索引 / 横屏与折叠屏布局、0.11.0 的文本 / 代码编辑（输入、编码切换、保存、只读与大文件提示）、0.11.1 的撤销 / 重做与查找替换、0.12.0 的 RAR / tar 压缩格式、加密包密码、解压到自选目录与 zip 包内编辑、
+  0.13.0 的网络位置（SFTP / WebDAV / FTP 连接、主机指纹与明文确认、远程浏览 / 预览 / 复制移动 / 编辑保存 / 压缩上传）。
   如遇异常，优先看 `adb logcat`。
 
 ---
 
 ## 已知限制
 
-- **搜索与索引**：全盘索引只覆盖本地卷，SAF 不进入索引；只索引名称/大小/时间/类型，不支持 `content:`，
+- **网络位置**：支持 SFTP、WebDAV（HTTPS / HTTP）与明文 FTP；不支持 SMB / WebDAV 之外的云盘与 FTPS；SFTP 目前只支持密码登录
+  （不支持密钥文件与 ssh-agent，尚无界面），WebDAV 走基本认证。主机指纹首次连接需确认，变化时警示，确认后写入 `known_hosts`；
+  FTP / 纯 HTTP 明文传输需二次确认。远程目录的列目录 / 复制 / 移动逐项同步调用原生层，大目录或大文件较慢；
+  单文件上传 / 下载期间不能取消，任务进度只在文件之间汇报。远程删除是永久删除、不进回收站；
+  远程压缩包只读浏览（解压与包内修改需先下载到本机）；远程文本编辑保存为整份上传；远程搜索按名称逐层遍历、不做内容搜索；
+  下载缓存位于 `cache/remote`，由 Rust 按最近使用时间复用，暂未在界面提供清理入口。
+- **搜索与索引**：全盘索引只覆盖本地卷，SAF 与网络位置不进入索引；只索引名称/大小/时间/类型，不支持 `content:`，
   一次最多列 300 条、最多收录 30 万项，跳过常见构建目录；递归搜索最多 500 条、扫描上限 20 万项，
   SAF 无模糊排序与 `content:`。索引更新依赖目录监听 + 启动增量刷新，可手动重建。
 - **外观**：只支持浅色 / 深色与 10 种预设强调色，不支持自定义强调色或字体；图标按扩展名查表，
@@ -386,20 +433,21 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 0.10.2 SD 卡 / U 盘热插拔，0.10.3 权限回收检测 / 会话恢复 / WorkManager 后台索引 / 宽屏与横屏走查。
 0.11.0 交付文本 / 代码编辑骨架（就地保存、编码识别与切换、行号、语法高亮），0.11.1 补上精简版编辑体验
 （撤销 / 重做、纯文本查找替换），0.12.0 交付压缩包深化（RAR 与 tar.xz / bz2 / zst、加密包密码、解压到自选目录、
-zip 包内增删改名）。按「先补齐功能面、0.13 之后再做性能与深度对齐」的节奏，后续：
+zip 包内增删改名），0.13.0 交付网络位置（SFTP / WebDAV / FTP 连接管理与浏览、预览、复制移动、编辑保存）。
+按「先补齐功能面、0.13 之后再做性能与深度对齐」的节奏，后续：
 
-1. **网络位置（0.13.0）**：复用 `arke-remote` 接入 SFTP / WebDAV / FTP。
-2. **压缩包继续深化（按需）**：7z / tar 创建、加密与分卷创建、zip 条目更新回写与增量更新、RAR 加密与新算法、
+1. **压缩包继续深化（按需）**：7z / tar 创建、加密与分卷创建、zip 条目更新回写与增量更新、RAR 加密与新算法、
    包内搜索 / 缩略图 / 部分解压、常用密码库（对比见 [docs/archive-comparison.md](docs/archive-comparison.md)）。
-3. **0.13 之后统一打磨**：正则查找、自动缩进、括号配对、自动换行开关、多标签 / 十六进制、性能与体验对齐原版；
-   EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、多语言、应用内许可页、Kotlin 测试继续补齐。
+2. **0.13 之后统一打磨**：正则查找、自动缩进、括号配对、自动换行开关、多标签 / 十六进制、性能与体验对齐原版；
+   EPUB 正文、旧版 Office、RAW 缩略图、SAF 纳入索引、网络位置细节（传输进度 / 取消、SFTP 密钥登录、SMB、缓存清理）、
+   多语言、应用内许可页、Kotlin 测试继续补齐。
 
 ---
 
 ## 开源许可与致谢
 
 - 本项目整体以 **AGPL-3.0-only** 分发，完整许可见 [LICENSE](LICENSE)。
-- 上游 [Koimsurai/Arke](https://github.com/Koimsurai/Arke)（AGPL-3.0）提供了 `arke-core` / `arke-formats` 内核，
+- 上游 [Koimsurai/Arke](https://github.com/Koimsurai/Arke)（AGPL-3.0）提供了 `arke-core` / `arke-formats` / `arke-remote` 内核，
   以及本项目外观所依据的设计规范与图标素材；修改说明见 [NOTICE](NOTICE)。
 - 「轻阅版」PDF 阅读器移植并改写了 [sslongxx/qingyue](https://github.com/sslongxx/qingyue)（MIT）；
   其余第三方依赖与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

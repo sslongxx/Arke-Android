@@ -1,6 +1,7 @@
 package com.arke.android.core.files
 
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.storage.SafNode
 import com.arke.android.core.storage.StorageNode
 import java.io.ByteArrayOutputStream
@@ -33,10 +34,11 @@ object TextFileStore {
         }
     }
 
-    /** 节点当前是否可写：本机看权限位，SAF 看文档是否只读。 */
+    /** 节点当前是否可写：本机看权限位，SAF 看文档是否只读；远程乐观按可写处理（上传失败会报错）。 */
     fun isWritable(node: StorageNode): Boolean = when (node) {
         is LocalNode -> node.file.canWrite()
         is SafNode -> node.doc.canWrite()
+        is RemoteNode -> true
     }
 
     /** 覆盖写入。 */
@@ -44,6 +46,12 @@ object TextFileStore {
         when (node) {
             is LocalNode -> writeLocal(node.file, bytes)
             is SafNode -> {
+                val out = node.openOutput() ?: throw IOException("无法写入文件：${node.name}")
+                out.use { it.write(bytes) }
+            }
+
+            // 远程文件：关闭输出流时整份上传；失败会抛出
+            is RemoteNode -> {
                 val out = node.openOutput() ?: throw IOException("无法写入文件：${node.name}")
                 out.use { it.write(bytes) }
             }

@@ -57,6 +57,7 @@ import com.arke.android.core.files.FileNames
 import com.arke.android.core.files.archiveChildren
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.storage.StorageNode
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskOperations
@@ -120,8 +121,10 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val localFile = remember(entry.node.key) { (entry.node as? LocalNode)?.file }
+    val remoteNode = remember(entry.node.key) { entry.node as? RemoteNode }
 
     var safFile by remember(entry.node.key) { mutableStateOf<File?>(null) }
+    var remoteFile by remember(entry.node.key) { mutableStateOf<File?>(null) }
     var loading by remember(entry.node.key) { mutableStateOf(true) }
     var listing by remember(entry.node.key) { mutableStateOf<NativeArchiveListing?>(null) }
     var currentPath by remember(entry.node.key) { mutableStateOf("") }
@@ -152,10 +155,21 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
     suspend fun loadListing(pwd: String?) {
         loading = true
         var createdSaf: File? = null
+        var fetchedRemote: File? = null
         val result = withContext(Dispatchers.IO) {
             val local = localFile
+            val remote = remoteNode
             if (local != null) {
                 ArkeNative.archiveEntriesPath(local.absolutePath, ARCHIVE_MAX_ITEMS, pwd)
+            } else if (remote != null) {
+                // 网络位置上的压缩包：先取到本机缓存（按修改时间 / 大小复用）再列目录
+                val cached = runCatching { remote.cachedFile() }.getOrNull()
+                if (cached == null) {
+                    NativeArchiveListing(error = "无法下载远程压缩包到本机缓存", errorCode = "other")
+                } else {
+                    fetchedRemote = cached
+                    ArkeNative.archiveEntriesPath(cached.absolutePath, ARCHIVE_MAX_ITEMS, pwd)
+                }
             } else {
                 val size = entry.sizeBytes
                 if (size != null && size > MAX_SAF_ARCHIVE_BYTES) {
@@ -185,6 +199,7 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
             safFile?.parentFile?.deleteRecursively()
             safFile = createdSaf
         }
+        if (fetchedRemote != null) remoteFile = fetchedRemote
         listing = result
         loading = false
         if (result.ok) {
@@ -200,11 +215,16 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
 
     LaunchedEffect(entry.node.key) { loadListing(null) }
 
-    fun currentArchiveFile(): File? = localFile ?: safFile
+    fun currentArchiveFile(): File? = localFile ?: remoteFile ?: safFile
 
     fun startExtractNow(destParent: StorageNode?, pwd: String?) {
         if (localFile == null) {
-            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再解压") }
+            val message = if (remoteNode != null) {
+                "远程压缩包暂不支持直接解压，请先下载到本机目录"
+            } else {
+                "SAF 压缩包请先复制到本机目录再解压"
+            }
+            scope.launch { snackbar.showSnackbar(message) }
             return
         }
         TaskManager.get(context).submit(TaskOperations.extract(entry, destParent, pwd))
@@ -281,7 +301,12 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
     fun runChange(opsJson: String, successMessage: String, pwd: String? = password) {
         val file = localFile
         if (file == null) {
-            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再修改") }
+            val message = if (remoteNode != null) {
+                "远程压缩包暂不支持直接修改，请先下载到本机目录"
+            } else {
+                "SAF 压缩包请先复制到本机目录再修改"
+            }
+            scope.launch { snackbar.showSnackbar(message) }
             return
         }
         if (busyText != null) return
@@ -309,7 +334,12 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
     fun addFilesFromUris(uris: List<Uri>) {
         val file = localFile
         if (file == null) {
-            scope.launch { snackbar.showSnackbar("SAF 压缩包请先复制到本机目录再修改") }
+            val message = if (remoteNode != null) {
+                "远程压缩包暂不支持直接修改，请先下载到本机目录"
+            } else {
+                "SAF 压缩包请先复制到本机目录再修改"
+            }
+            scope.launch { snackbar.showSnackbar(message) }
             return
         }
         if (busyText != null) return

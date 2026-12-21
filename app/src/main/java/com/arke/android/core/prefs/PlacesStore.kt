@@ -17,7 +17,8 @@ data class PlaceRef(
 ) {
     /** 判重用的稳定标识。 */
     val key: String
-        get() = treeUri?.let { "saf:$it#${segments.joinToString("/")}" } ?: "local:$path"
+        get() = treeUri?.let { "saf:$it#${segments.joinToString("/")}" }
+            ?: if (path.contains("://")) "remote:$path" else "local:$path"
 }
 
 /** 书签与最近访问的持久化存储（SharedPreferences `arke_places`）。 */

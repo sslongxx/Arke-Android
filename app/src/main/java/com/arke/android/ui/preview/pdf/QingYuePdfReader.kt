@@ -93,6 +93,7 @@ import com.arke.android.R
 import com.arke.android.core.prefs.AppSettings
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.storage.SafNode
 import com.arke.android.core.storage.StorageNode
 import com.arke.android.ui.theme.Arke
@@ -192,6 +193,9 @@ private fun preparePdf(context: Context, node: StorageNode): PreparedPdf = runCa
             }
             PreparedPdf.Local(copied ?: throw (lastError ?: IllegalStateException("无法读取文件")))
         }
+
+        // 远程文档：取到本机缓存（按修改时间 / 大小复用）后本地打开
+        is RemoteNode -> PreparedPdf.Local(node.cachedFile())
     }
 }.getOrElse { PreparedPdf.Failure(it.message ?: it.javaClass.simpleName) }
 

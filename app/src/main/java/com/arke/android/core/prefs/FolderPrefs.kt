@@ -2,7 +2,9 @@ package com.arke.android.core.prefs
 
 import com.arke.android.core.files.SortColumn
 import com.arke.android.core.files.SortOrder
+import com.arke.android.core.remote.RemoteUrls
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.storage.SafNode
 import com.arke.android.core.storage.StorageNode
 
@@ -69,14 +71,25 @@ class FolderPrefsStore(context: Context) {
                 add(safKey(tree, node.segments.take(size)))
             }
         }
+
+        is RemoteNode -> buildList {
+            var url: String? = node.url
+            while (url != null) {
+                add(remoteKey(url))
+                url = RemoteUrls.parent(url)
+            }
+        }
     }
 
     private fun keyOf(node: StorageNode): String = when (node) {
         is LocalNode -> localKey(node.file)
         is SafNode -> safKey(node.treeUri.toString(), node.segments)
+        is RemoteNode -> remoteKey(node.url)
     }
 
     private fun localKey(file: java.io.File): String = "local:${file.absolutePath}"
+
+    private fun remoteKey(url: String): String = "remote:$url"
 
     private fun safKey(tree: String, segments: List<String>): String =
         "saf:$tree#${segments.joinToString("/")}"

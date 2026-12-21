@@ -13,6 +13,8 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+    <!-- 网络位置（0.13.0）：仅在用户主动打开 SFTP / WebDAV / FTP 连接时访问网络，不做任何后台上传 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- 后台任务：前台服务（dataSync 类型）与任务通知（Android 13+ 运行时权限） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

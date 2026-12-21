@@ -1,7 +1,9 @@
 package com.arke.android.ui.preview
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -44,20 +47,44 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.arke.android.core.storage.Entry
+import com.arke.android.core.storage.StorageNode
 import com.arke.android.core.storage.contentUri
 import com.arke.android.ui.theme.Arke
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * 解析媒体地址：本机 / SAF 立刻完成，网络位置要先取缓存副本，所以放到 IO 线程。
+ * 返回 (是否解析完成, content:// 地址)。
+ */
+@Composable
+private fun rememberNodeUri(node: StorageNode, context: Context): Pair<Boolean, Uri?> {
+    var ready by remember(node.key) { mutableStateOf(false) }
+    var uri by remember(node.key) { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(node.key) {
+        uri = withContext(Dispatchers.IO) { runCatching { node.contentUri(context) }.getOrNull() }
+        ready = true
+    }
+    return ready to uri
+}
 
 // ───────────────────────── 视频 ─────────────────────────
 
 @Composable
 internal fun VideoPreview(entry: Entry) {
     val context = LocalContext.current
-    val uri = remember(entry.node.key) { entry.node.contentUri(context) }
+    val (ready, uri) = rememberNodeUri(entry.node, context)
     var error by remember(entry.node.key) { mutableStateOf<String?>(null) }
 
+    if (!ready) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Arke.colors.signal)
+        }
+        return
+    }
     if (uri == null) {
-        MessageState("无法生成视频地址（仅支持本机文件与已授权的 SAF 文档）")
+        MessageState("无法生成视频地址（仅支持本机文件、已授权的 SAF 文档与网络位置）")
         return
     }
 
@@ -103,10 +130,16 @@ internal fun VideoPreview(entry: Entry) {
 @Composable
 internal fun AudioPreview(entry: Entry, onSubtitle: (String) -> Unit) {
     val context = LocalContext.current
-    val uri = remember(entry.node.key) { entry.node.contentUri(context) }
+    val (ready, uri) = rememberNodeUri(entry.node, context)
 
+    if (!ready) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Arke.colors.signal)
+        }
+        return
+    }
     if (uri == null) {
-        MessageState("无法生成音频地址（仅支持本机文件与已授权的 SAF 文档）")
+        MessageState("无法生成音频地址（仅支持本机文件、已授权的 SAF 文档与网络位置）")
         return
     }
 

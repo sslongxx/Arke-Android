@@ -310,7 +310,7 @@ private fun RecursiveResults(
             )
             if (state.searchFromSaf) {
                 Text(
-                    text = "SAF 目录：按名称和筛选条件搜索，不支持 content: 内容搜索",
+                    text = "SAF 目录 / 网络位置：按名称和筛选条件搜索，不支持 content: 内容搜索",
                     style = MaterialTheme.typography.labelSmall,
                     color = Arke.colors.muted,
                 )

@@ -36,6 +36,7 @@ internal fun BrowserOverflowMenu(
     onOpenTree: () -> Unit,
     onJump: () -> Unit,
     onOpenPlaces: () -> Unit,
+    onOpenRemotes: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -96,6 +97,14 @@ internal fun BrowserOverflowMenu(
                 onClick = {
                     onDismiss()
                     onOpenPlaces()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("网络位置…") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_f_link_l), contentDescription = null, tint = c.ink) },
+                onClick = {
+                    onDismiss()
+                    onOpenRemotes()
                 },
             )
             if (!activeState.isVolumesPlace) {

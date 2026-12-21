@@ -109,6 +109,40 @@ data class NativeArchiveChangeResult(
     val errorCode: String? = null,
 )
 
+/** 网络位置（SFTP / WebDAV / FTP）里的一项；`modifiedAt` 为 0 表示未知。 */
+data class NativeRemoteEntry(
+    val name: String,
+    val isDirectory: Boolean,
+    val isLink: Boolean = false,
+    val size: Long = 0,
+    val modifiedAt: Long = 0,
+)
+
+/** 首次连接或指纹变化时服务器出示的主机指纹（需要用户确认后信任）。 */
+data class NativeRemoteHostKey(
+    val host: String,
+    val algorithm: String,
+    val fingerprint: String,
+    val key: String,
+)
+
+/**
+ * 所有网络位置操作的统一结果：成功时 `entry` / `items` / `file` 视操作而定；
+ * 失败时 `error` 是中文提示，`errorCode` 是稳定错误码（`login_failed` / `host_unknown` /
+ * `host_changed` / `insecure` / `certificate` / `no_host` / `unreachable` / `timeout` /
+ * `lost` / `needs_login` / `not_found` / `denied` / `exists` / `too_large` / `read_only` /
+ * `unsupported` / `no_space` / `cancelled` / `format` / `server` / `other`）。
+ */
+data class NativeRemoteResult(
+    val ok: Boolean = false,
+    val error: String? = null,
+    val errorCode: String? = null,
+    val hostKey: NativeRemoteHostKey? = null,
+    val entry: NativeRemoteEntry? = null,
+    val items: List<NativeRemoteEntry> = emptyList(),
+    val file: String? = null,
+)
+
 /** RAW 嵌入预览的方向与拍摄信息。 */
 data class NativeRawInfo(
     val ok: Boolean = false,

@@ -33,6 +33,7 @@ import com.arke.android.core.files.FileKind
 import com.arke.android.core.files.fileKindOf
 import com.arke.android.core.prefs.ViewMode
 import com.arke.android.core.storage.Entry
+import com.arke.android.core.storage.EntryAction
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeCard
 import com.arke.android.ui.theme.ArkePrimaryButton
@@ -50,6 +51,7 @@ internal fun PaneHost(
     onRequestJump: (Int) -> Unit,
     onRequestPermission: () -> Unit,
     onOpenWith: (Entry) -> Unit,
+    onRequestRemote: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -71,6 +73,9 @@ internal fun PaneHost(
     fun handleClick(entry: Entry) {
         if (!active) viewModel.selectPane(paneId)
         when {
+            // 「存储位置」页里的「添加网络位置」入口：打开连接管理，不是真实目录
+            entry.action == EntryAction.ADD_REMOTE -> onRequestRemote()
+
             ps.selectedKeys.isNotEmpty() -> viewModel.toggleSelection(paneId, entry)
 
             entry.isDirectory -> {

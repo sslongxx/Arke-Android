@@ -2,6 +2,7 @@ package com.arke.android.ui.browser
 
 import com.arke.android.core.files.SortOrder
 import com.arke.android.core.prefs.PlaceRef
+import com.arke.android.core.remote.RemoteConnection
 import com.arke.android.core.prefs.ViewMode
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.Place
@@ -95,6 +96,11 @@ data class BrowserUiState(
     val bookmarks: List<PlaceRef> = emptyList(),
     val recents: List<PlaceRef> = emptyList(),
     val searchHistory: List<String> = emptyList(),
+    // ── 网络位置 ──
+    /** 已保存的连接（存储位置页与「网络位置」管理弹框共用）。 */
+    val remoteConnections: List<RemoteConnection> = emptyList(),
+    /** 当前等待用户回答的连接问题（密码 / 主机指纹 / 明文确认）；null 表示没有。 */
+    val remotePrompt: RemotePrompt? = null,
 )
 
 /** 系统入口（外部分享、用 Arke 打开、桌面快捷方式）与存储卷变化触发的界面动作，由根界面消费。 */

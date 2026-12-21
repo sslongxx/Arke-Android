@@ -15,6 +15,7 @@ import com.arke.android.core.prefs.PlaceRef
 import com.arke.android.core.prefs.PlacesStore
 import com.arke.android.core.prefs.SessionStore
 import com.arke.android.core.prefs.ViewMode
+import com.arke.android.core.remote.RemoteUrls
 import com.arke.android.core.storage.AllFilesAccess
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
@@ -80,6 +81,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             bookmarks = placesStore.bookmarks,
             recents = placesStore.recents,
             searchHistory = settings.recentQueries(),
+            remoteConnections = repo.remoteStore.connections(),
         ),
     )
     val state: StateFlow<BrowserUiState> = _state.asStateFlow()
@@ -391,8 +393,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(recents = emptyList()) }
     }
 
-    fun describeRef(ref: PlaceRef): String =
-        if (ref.treeUri != null) "SAF 授权文件夹" else repo.displayLocation(ref.path)
+    fun describeRef(ref: PlaceRef): String = when {
+        ref.treeUri != null -> "SAF 授权文件夹"
+        RemoteUrls.isRemoteUrl(ref.path) -> ref.path
+        else -> repo.displayLocation(ref.path)
+    }
 
     // ───────────── 排序（arke-core SortSpec） ─────────────
 
@@ -529,6 +534,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
                 publishTabs()
+                handleRemoteFailure(err, place as? Place.Folder)
             }
         }
     }

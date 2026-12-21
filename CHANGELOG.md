@@ -3,6 +3,51 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.13.0] — 2026-12-21
+
+「网络位置」：复用上游 `arke-remote` 接入 SFTP、WebDAV（HTTPS / HTTP）与 FTP，打通浏览、传输、预览与编辑。
+
+### 新增
+- **网络能力（Rust 桥接）**：`rust/arke-android-bridge/src/remote.rs` 新增 `UreqTransport`（`ureq` + `rustls`，内置 Mozilla 根证书）与 13 个 JNI 导出：
+  `nativeRemoteInit(knownHostsPath, cacheDir)`、`nativeRemoteConnect(url, password, allowInsecure)`、
+  `nativeRemoteTrustHostKey(host, algorithm, fingerprint, key)`、`nativeRemoteDisconnect`、`nativeRemoteList`、`nativeRemoteStat`、
+  `nativeRemoteMkdir`、`nativeRemoteCreateEmpty`、`nativeRemoteRename`、`nativeRemoteDelete`、`nativeRemoteFetch`、
+  `nativeRemoteDownload`、`nativeRemoteUpload`。所有错误映射为稳定 `code`（`needs_login` / `login_failed` / `host_unknown` /
+  `host_changed` / `insecure` / `not_found` / `denied` / `exists` / `too_large` / `unsupported` 等）与中文文案。
+- **连接管理**（`core/remote/RemoteStore.kt`、`ui/browser/RemoteDialogs.kt`）：协议（SFTP / WebDAV HTTPS / WebDAV HTTP / FTP）、
+  名称、主机、端口（随协议切换默认值）、用户名、密码、起始文件夹；勾选「记住密码」时经 Android Keystore（AES-256-GCM）加密保存，
+  否则只保存在内存；连接与密码仅存本机 SharedPreferences。
+- **安全确认**：首次连接弹出主机指纹确认，指纹变化时以危险样式提示并需「仍然信任」；明文协议（FTP / WebDAV HTTP）首次连接需二次确认；
+  `known_hosts` 存在应用私有目录 `files/remote/known_hosts`。
+- **浏览与操作**（`core/storage/RemoteNode.kt`、`core/remote/RemoteClient.kt`、`core/remote/RemoteModels.kt`）：
+  `StorageNode` 新增 `RemoteNode`，存储位置首页列出已保存连接与「添加网络位置」入口，菜单新增「网络位置…」；
+  路径跳转支持直接输入 `sftp://` / `https://` / `http://` / `ftp://` URL；书签、最近记录、会话恢复与标签页均支持远程位置；
+  支持新建文件夹、新建空白文件、重命名、永久删除、同服务器内移动、复制（经下载 / 上传）与「压缩为 zip」上传；
+  筛选与通配符可用，递归搜索按名称匹配（不可用 `content:`）。
+- **预览与编辑**：图片、文本 / 代码、Markdown、Office、EPUB、PDF（轻阅）、音频、视频、RAW 均可预览（先取缓存副本）；
+  视频 / 音频、分享与「用其他应用打开」在后台线程生成 `content://` 地址并显示加载态；文本 / 代码编辑保存为整份上传；
+  远程压缩包先下载到缓存后只读浏览，解压 / 包内修改提示先下载到本机目录。
+- 新增依赖：`arke-remote`（上游固定提交）、`ureq 3.5`（解析为 3.6.0，`rustls` 默认 `aws-lc-rs` 提供者）。
+
+### 变更
+- `StorageNode` 增加 `RemoteNode`；`Entry` 增加 `action: EntryAction?`（`ADD_REMOTE`）；`TaskKind` 增加 `DELETE("永久删除")`；
+  远程删除不进回收站且不可撤销，冲突确认弹框区分「永久删除？」与「移到回收站？」。
+- `PlaceRef.key` 区分 `saf:` / `remote:` / `local:`；`FolderPrefs`、`TextFileStore`、`Thumbnails`、`Trash`、PDF 阅读器与
+  `contentUri` 补齐 `RemoteNode` 分支；`Trash` 拒绝远程项目。
+- `AndroidManifest.xml` 新增 `android.permission.INTERNET`（仅在用户打开网络位置时联网，无后台上传）；`MainActivity.onCreate` 初始化 `RemoteSession`。
+- JNI 符号 25 → 38 个（新增 13 个 `nativeRemote*`）；`libarke_android.so` 因引入 TLS / SSH 栈增大到约 17.2 MB（arm64-v8a）/ 18.6 MB（x86_64）。
+- 版本号 `0.13.0`（versionCode 25）。
+
+### 说明 / 已知限制
+- 仅支持 SFTP、WebDAV（HTTPS / HTTP）、明文 FTP；不支持 SMB、FTPS、SFTP 密钥登录与各类云盘。
+- 目录与文件操作为逐项同步调用，大目录 / 大文件较慢；单文件上传下载期间不能取消；无断点续传。
+- 远程压缩包不能直接解压或修改；远程文本保存为整份上传；缓存目录 `cache/remote` 暂无界面清理入口。
+- 仅完成编译、打包与单元测试校验，**尚未真机走验**。
+
+### 测试
+- Rust 单测 31 → 33 项（新增错误码映射、同服务器重定向判断）。
+- Kotlin 单测 88 → 94 项（新增远程 URL 解析 / 归一 / 父级 / 拼接 / 连接序列化往返 6 项）。
+
 ## [0.12.0] — 2026-12-21
 
 「压缩包深化」：补齐常见格式与密码输入，解压可选目录，zip 包内可增删改名。
@@ -353,6 +398,7 @@
 
 ---
 
+[0.13.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.13.0
 [0.12.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.12.0
 [0.11.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.11.1
 [0.11.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.11.0

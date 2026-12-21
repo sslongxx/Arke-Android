@@ -11,6 +11,7 @@ mod editor;
 mod formats;
 mod index;
 mod preview;
+mod remote;
 
 use std::panic::AssertUnwindSafe;
 
@@ -571,6 +572,205 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
         archive::change_json(&archive_path, &ops_json, password.as_deref())
     }))
     .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"修改压缩包时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+// ───────────────────────── 网络位置（SFTP / WebDAV / FTP） ─────────────────────────
+
+/// `ArkeNative.nativeRemoteInit(knownHostsPath, cacheDir): String`
+///
+/// 设置 known_hosts 文件与下载缓存目录（不访问网络）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteInit<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    known_hosts_path: JString<'local>,
+    cache_dir: JString<'local>,
+) -> jstring {
+    let known_hosts_path = string_or_empty(&mut env, &known_hosts_path);
+    let cache_dir = string_or_empty(&mut env, &cache_dir);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        remote::init(&known_hosts_path, &cache_dir)
+    }))
+    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"初始化网络模块时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteConnect(url, password, allowInsecure): String`
+///
+/// 登录 / 验证网络位置；错误 JSON 里带 `code`，主机指纹问题还带 `hostKey`。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteConnect<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+    password: JString<'local>,
+    allow_insecure: jboolean,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let password = optional_string(&mut env, &password);
+    let allow_insecure = allow_insecure != 0;
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        remote::connect(&url, password.as_deref(), allow_insecure)
+    }))
+    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"连接网络位置时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteTrustHostKey(host, algorithm, fingerprint, key): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteTrustHostKey<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    host: JString<'local>,
+    algorithm: JString<'local>,
+    fingerprint: JString<'local>,
+    key: JString<'local>,
+) -> jstring {
+    let host = string_or_empty(&mut env, &host);
+    let algorithm = string_or_empty(&mut env, &algorithm);
+    let fingerprint = string_or_empty(&mut env, &fingerprint);
+    let key = string_or_empty(&mut env, &key);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        remote::trust_host_key(&host, &algorithm, &fingerprint, &key)
+    }))
+    .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"保存主机指纹时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteDisconnect(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteDisconnect<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::disconnect(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"断开连接时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteList(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteList<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::list(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"读取目录时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteStat(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteStat<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::stat(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"读取属性时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteMkdir(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteMkdir<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::mkdir(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"新建文件夹时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteCreateEmpty(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteCreateEmpty<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::create_empty(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"新建文件时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteRename(fromUrl, toUrl): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteRename<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    from_url: JString<'local>,
+    to_url: JString<'local>,
+) -> jstring {
+    let from_url = string_or_empty(&mut env, &from_url);
+    let to_url = string_or_empty(&mut env, &to_url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::rename(&from_url, &to_url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"重命名时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteDelete(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteDelete<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::delete(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"删除时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteFetch(url): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteFetch<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::fetch(&url)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"下载文件时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteDownload(url, localPath): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteDownload<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+    local_path: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let local_path = string_or_empty(&mut env, &local_path);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::download(&url, &local_path)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"下载文件时发生内部错误\",\"code\":\"other\"}".to_owned());
+    new_jstring(&mut env, json)
+}
+
+/// `ArkeNative.nativeRemoteUpload(url, localPath): String`
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteUpload<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+    local_path: JString<'local>,
+) -> jstring {
+    let url = string_or_empty(&mut env, &url);
+    let local_path = string_or_empty(&mut env, &local_path);
+    let json = std::panic::catch_unwind(AssertUnwindSafe(|| remote::upload(&url, &local_path)))
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"上传文件时发生内部错误\",\"code\":\"other\"}".to_owned());
     new_jstring(&mut env, json)
 }
 

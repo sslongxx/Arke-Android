@@ -5,8 +5,10 @@ import com.arke.android.core.files.fileKindOf
 import com.arke.android.core.files.isImageFile
 import com.arke.android.core.files.isVideoFile
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.storage.SafNode
 import com.arke.android.core.storage.StorageNode
+import java.nio.ByteBuffer
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -118,6 +120,13 @@ object Thumbnails {
                     val resolver = appContext?.contentResolver ?: return null
                     ImageDecoder.createSource(resolver, node.doc.uri)
                 }
+
+                is RemoteNode -> {
+                    val size = node.sizeBytes
+                    if (size != null && size > 64L * 1024 * 1024) return null
+                    val bytes = node.openInput()?.use { it.readBytes() } ?: return null
+                    ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                }
             }
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -210,6 +219,7 @@ object Thumbnails {
         when (node) {
             is LocalNode -> ParcelFileDescriptor.open(node.file, ParcelFileDescriptor.MODE_READ_ONLY)
             is SafNode -> appContext?.contentResolver?.openFileDescriptor(node.doc.uri, "r")
+            is RemoteNode -> ParcelFileDescriptor.open(node.cachedFile(), ParcelFileDescriptor.MODE_READ_ONLY)
         }
     }.getOrNull()
 

@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,7 @@ import com.arke.android.ui.theme.ArkePrimaryButton
 import java.io.ByteArrayOutputStream
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 单个文件超过这个大小就先拒绝整页渲染（文本 / Office / 压缩包目录），避免占满内存。 */
@@ -318,6 +320,7 @@ private fun EpubPreview(entry: Entry, onSubtitle: (String) -> Unit) {
 @Composable
 private fun UnsupportedPreview(entry: Entry) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val ext = remember(entry.name) { extensionOf(entry.name) }
     val message = remember(ext) {
         when (ext) {
@@ -327,7 +330,18 @@ private fun UnsupportedPreview(entry: Entry) {
         }
     }
     MessageState(message) {
-        ArkePrimaryButton(text = "用其他应用打开", onClick = { openWithOtherApp(context, entry) })
+        ArkePrimaryButton(text = "用其他应用打开", onClick = {
+            scope.launch {
+                // 网络位置要先取缓存副本，放到 IO 线程
+                val uri = withContext(Dispatchers.IO) { entry.node.contentUri(context) } ?: return@launch
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching { context.startActivity(Intent.createChooser(intent, "用其他应用打开")) }
+            }
+        })
     }
 }
 
@@ -359,17 +373,6 @@ internal fun MessageState(message: String, action: (@Composable () -> Unit)? = n
             action()
         }
     }
-}
-
-private fun openWithOtherApp(context: Context, entry: Entry) {
-    val uri = entry.node.contentUri(context) ?: return
-    val ext = extensionOf(entry.name)
-    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, mime)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    runCatching { context.startActivity(Intent.createChooser(intent, "用其他应用打开")) }
 }
 
 private fun subtitleOf(context: Context, entry: Entry): String {

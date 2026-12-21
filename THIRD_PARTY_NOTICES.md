@@ -14,7 +14,7 @@ Arke Android 自身以 **AGPL-3.0-only** 分发（完整文本见仓库根目录
 
 **复用方式**
 
-1. **Rust 内核**：通过 cargo git 依赖直接复用 `arke-core`、`arke-formats` 等 crate，
+1. **Rust 内核**：通过 cargo git 依赖直接复用 `arke-core`、`arke-formats`、`arke-remote` 等 crate，
    `rust/arke-android-bridge` 只做 JNI 参数搬运与结果封装，未修改上游源码。
    修改说明见 [NOTICE](NOTICE)。
 2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、
@@ -108,6 +108,31 @@ Apache-2.0 全文：<https://www.apache.org/licenses/LICENSE-2.0>
 | `tar` | 0.4.x | tar 流式解析 | MIT OR Apache-2.0 |
 | `memmap2` | 0.9.x | RAR 分卷只读内存映射 | MIT OR Apache-2.0 |
 | `serde` / `serde_json` | 1.x | 包内修改指令与 JSON 结果序列化 | MIT OR Apache-2.0 |
+
+- 网络位置（0.13.0 新增；SFTP 由 `russh` + `ring` 实现，WebDAV / FTP 由 `ureq` + `rustls` 实现）：
+
+| crate | 版本 | 用途 | 许可 |
+| --- | --- | --- | --- |
+| `arke-remote` | 上游固定提交 | SFTP / WebDAV / FTP 连接、目录、上传下载 | AGPL-3.0-only |
+| `russh` | 0.65.4 | SSH / SFTP 客户端（`ring` 加密后端） | Apache-2.0 |
+| `russh-sftp` | 3.0.1 | SFTP 协议编解码 | Apache-2.0 |
+| `russh-cryptovec` / `russh-util` | 0.62.0 / 0.52.0 | SSH 缓冲区与运行时工具 | Apache-2.0 |
+| `ring` | 0.17.14 | SSH 所需密码学原语（含少量汇编） | Apache-2.0 AND ISC |
+| `ureq` / `ureq-proto` | 3.6.0 / 0.7.2 | HTTP / HTTPS / WebDAV 客户端 | MIT OR Apache-2.0 |
+| `rustls` | 0.23.49 | TLS 实现（默认加密提供者为 `aws-lc-rs`） | Apache-2.0 OR ISC OR MIT |
+| `rustls-webpki` | 0.103.17 | 证书路径校验 | ISC |
+| `webpki-roots` | 1.0.12 | 内置 Mozilla 根证书 | CDLA-Permissive-2.0 |
+| `aws-lc-rs` | 1.20.0 | `rustls` 的加密提供者（含 C / 汇编，构建时编译） | ISC AND (Apache-2.0 OR ISC) |
+| `tokio` | 1.55.0 | SSH 异步运行时 | MIT |
+| `roxmltree` | 0.21.3 | WebDAV XML（PROPFIND / multistatus）解析 | MIT OR Apache-2.0 |
+| `parking_lot` | 0.12.5 | 同步原语 | MIT OR Apache-2.0 |
+| `rust-i18n` | 4.2.4 | 上游错误文案 | MIT |
+| `md5` | 0.8.1 | 明文 FTP / WebDAV 摘要 | Apache-2.0 OR MIT |
+| `data-encoding` / `utf8-zero` | 2.11.1 / 0.8.1 | Base64 编码与字符串处理 | MIT / MIT OR Apache-2.0 |
+| `flume` | 0.12.0 | 通道 | Apache-2.0 OR MIT |
+| `ssh-key` | 0.7.0-rc.12 | SSH 公钥与指纹 | Apache-2.0 OR MIT |
+| `curve25519-dalek` / `ed25519-dalek` / `subtle` | 5.1.0 / 3.0.0 / 2.6.1 | SSH 密钥交换与签名、常量时间比较 | BSD-3-Clause |
+| `sha2` / `hmac` / `aead` / `aes` / `aes-gcm` / `chacha20` / `poly1305` / `des` / `p256` / `p384` / `p521` / `zeroize` 等 | 随 `russh` / `rustls` 传递引入 | 密码学原语 | MIT OR Apache-2.0（部分为 Apache-2.0 OR MIT） |
 
   完整的 crate 依赖树与许可字段可用 `cd rust && cargo tree` / `cargo metadata` 查看。
 

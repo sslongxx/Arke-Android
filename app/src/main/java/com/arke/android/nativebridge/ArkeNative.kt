@@ -237,6 +237,105 @@ object ArkeNative {
 
     private fun modifiedOf(entries: List<Entry>) = LongArray(entries.size) { entries[it].modifiedAt ?: -1L }
 
+    // ───────────────────────── 网络位置（SFTP / WebDAV / FTP） ─────────────────────────
+
+    /** 初始化网络模块：指定 known_hosts 与下载缓存目录（不访问网络）。 */
+    fun remoteInit(knownHostsPath: String, cacheDir: String): NativeRemoteResult =
+        remoteCall { nativeRemoteInit(knownHostsPath, cacheDir) }
+
+    /** 登录 / 验证连接；`allowInsecure` 为 true 时允许 FTP / 纯 HTTP 明文传输。 */
+    fun remoteConnect(url: String, password: String?, allowInsecure: Boolean = false): NativeRemoteResult =
+        remoteCall { nativeRemoteConnect(url, password, allowInsecure) }
+
+    /** 用户确认后信任服务器的主机指纹。 */
+    fun remoteTrustHostKey(hostKey: NativeRemoteHostKey): NativeRemoteResult =
+        remoteCall { nativeRemoteTrustHostKey(hostKey.host, hostKey.algorithm, hostKey.fingerprint, hostKey.key) }
+
+    fun remoteDisconnect(url: String): NativeRemoteResult = remoteCall { nativeRemoteDisconnect(url) }
+
+    fun remoteList(url: String): NativeRemoteResult = remoteCall { nativeRemoteList(url) }
+
+    fun remoteStat(url: String): NativeRemoteResult = remoteCall { nativeRemoteStat(url) }
+
+    fun remoteMkdir(url: String): NativeRemoteResult = remoteCall { nativeRemoteMkdir(url) }
+
+    fun remoteCreateEmpty(url: String): NativeRemoteResult = remoteCall { nativeRemoteCreateEmpty(url) }
+
+    fun remoteRename(fromUrl: String, toUrl: String): NativeRemoteResult =
+        remoteCall { nativeRemoteRename(fromUrl, toUrl) }
+
+    fun remoteDelete(url: String): NativeRemoteResult = remoteCall { nativeRemoteDelete(url) }
+
+    /** 把远程文件取到本机缓存（按修改时间 / 大小复用），返回本地路径。 */
+    fun remoteFetch(url: String): NativeRemoteResult = remoteCall { nativeRemoteFetch(url) }
+
+    /** 下载远程文件到本机路径（覆盖已有文件）。 */
+    fun remoteDownload(url: String, localPath: String): NativeRemoteResult =
+        remoteCall { nativeRemoteDownload(url, localPath) }
+
+    /** 上传本机文件到远程路径（覆盖同名文件）。 */
+    fun remoteUpload(url: String, localPath: String): NativeRemoteResult =
+        remoteCall { nativeRemoteUpload(url, localPath) }
+
+    private fun remoteCall(block: () -> String): NativeRemoteResult =
+        if (loaded) {
+            runCatching { parseRemoteResult(block()) }
+                .getOrElse {
+                    NativeRemoteResult(
+                        error = "远程操作失败：${it.message ?: it.javaClass.simpleName}",
+                        errorCode = "other",
+                    )
+                }
+        } else {
+            NativeRemoteResult(error = "当前设备 ABI 未包含原生库", errorCode = "other")
+        }
+
+    private fun parseRemoteResult(json: String): NativeRemoteResult {
+        val root = JSONObject(json)
+        if (!root.optBoolean("ok")) {
+            return NativeRemoteResult(
+                ok = false,
+                error = root.optString("error", "远程操作失败"),
+                errorCode = root.optString("code").takeIf { it.isNotEmpty() } ?: "other",
+                hostKey = parseHostKey(root.optJSONObject("hostKey")),
+            )
+        }
+        val array = root.optJSONArray("items")
+        val items = ArrayList<NativeRemoteEntry>(array?.length() ?: 0)
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let { items += parseRemoteEntry(it) }
+            }
+        }
+        return NativeRemoteResult(
+            ok = true,
+            entry = root.optJSONObject("entry")?.let { parseRemoteEntry(it) },
+            items = items,
+            file = if (root.has("file") && !root.isNull("file")) root.optString("file") else null,
+        )
+    }
+
+    private fun parseRemoteEntry(obj: JSONObject) = NativeRemoteEntry(
+        name = obj.optString("name"),
+        isDirectory = obj.optBoolean("dir"),
+        isLink = obj.optBoolean("link"),
+        size = obj.optLong("size"),
+        modifiedAt = obj.optLong("modified"),
+    )
+
+    private fun parseHostKey(obj: JSONObject?): NativeRemoteHostKey? {
+        if (obj == null) return null
+        val host = obj.optString("host")
+        val fingerprint = obj.optString("fingerprint")
+        if (host.isEmpty() && fingerprint.isEmpty()) return null
+        return NativeRemoteHostKey(
+            host = host,
+            algorithm = obj.optString("algorithm"),
+            fingerprint = fingerprint,
+            key = obj.optString("key"),
+        )
+    }
+
     // ───────────────────────── 压缩包与 RAW ─────────────────────────
 
     /** 按真实路径列压缩包目录（不会把整个压缩包读进内存）；`password` 用于头部加密的 7z。 */
@@ -415,6 +514,32 @@ object ArkeNative {
             )
         }.getOrElse { NativeRawInfo(error = "读取 RAW 信息失败：${it.message ?: it.javaClass.simpleName}") }
     }
+
+    private external fun nativeRemoteInit(knownHostsPath: String, cacheDir: String): String
+
+    private external fun nativeRemoteConnect(url: String, password: String?, allowInsecure: Boolean): String
+
+    private external fun nativeRemoteTrustHostKey(host: String, algorithm: String, fingerprint: String, key: String): String
+
+    private external fun nativeRemoteDisconnect(url: String): String
+
+    private external fun nativeRemoteList(url: String): String
+
+    private external fun nativeRemoteStat(url: String): String
+
+    private external fun nativeRemoteMkdir(url: String): String
+
+    private external fun nativeRemoteCreateEmpty(url: String): String
+
+    private external fun nativeRemoteRename(fromUrl: String, toUrl: String): String
+
+    private external fun nativeRemoteDelete(url: String): String
+
+    private external fun nativeRemoteFetch(url: String): String
+
+    private external fun nativeRemoteDownload(url: String, localPath: String): String
+
+    private external fun nativeRemoteUpload(url: String, localPath: String): String
 
     private external fun nativeArchiveEntriesPath(path: String, max: Int, password: String?): String
 

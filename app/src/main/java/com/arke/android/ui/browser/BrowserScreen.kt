@@ -54,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.arke.android.R
+import com.arke.android.core.remote.RemoteConnection
 import com.arke.android.core.storage.AllFilesAccess
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.core.storage.SafNode
 import com.arke.android.core.storage.StorageNode
 import com.arke.android.core.task.TaskManager
@@ -66,7 +68,9 @@ import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeDialog
 import com.arke.android.ui.theme.ArkePrimaryButton
 import com.arke.android.ui.theme.ArkeTextButton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +100,9 @@ fun BrowserScreen(
     val queuedTaskCount = tasks.count { it.status == TaskStatus.QUEUED }
     var showAbout by remember { mutableStateOf(false) }
     var showPlaces by remember { mutableStateOf(false) }
+    var showRemotes by remember { mutableStateOf(false) }
+    var remoteEditorOpen by remember { mutableStateOf(false) }
+    var remoteEditor by remember { mutableStateOf<RemoteConnection?>(null) }
     var jumpPaneId by remember { mutableStateOf<Int?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var showNewFolder by remember { mutableStateOf(false) }
@@ -131,6 +138,11 @@ fun BrowserScreen(
         }.getOrNull()
 
         is SafNode -> node.doc.uri
+
+        // 远程文件先取到本地缓存再生成 FileProvider 地址（调用方放到 IO 线程）
+        is RemoteNode -> runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", node.cachedFile())
+        }.getOrNull()
     }
 
     fun shareEntries(entries: List<Entry>) {
@@ -139,47 +151,51 @@ fun BrowserScreen(
             scope.launch { snackbarHostState.showSnackbar("文件夹暂不支持分享，请选择文件") }
             return
         }
-        val uris = files.mapNotNull { shareUriOf(it.node) }
-        if (uris.isEmpty()) {
-            scope.launch { snackbarHostState.showSnackbar("无法生成分享链接") }
-            return
-        }
-        val intent = Intent().apply {
-            action = if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
-            type = "*/*"
-            if (uris.size == 1) {
-                putExtra(Intent.EXTRA_STREAM, uris[0])
-            } else {
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        scope.launch {
+            val uris = withContext(Dispatchers.IO) { files.mapNotNull { shareUriOf(it.node) } }
+            if (uris.isEmpty()) {
+                snackbarHostState.showSnackbar("无法生成分享链接")
+                return@launch
             }
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = ClipData.newUri(context.contentResolver, "files", uris[0]).apply {
-                uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+            val intent = Intent().apply {
+                action = if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
+                type = "*/*"
+                if (uris.size == 1) {
+                    putExtra(Intent.EXTRA_STREAM, uris[0])
+                } else {
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newUri(context.contentResolver, "files", uris[0]).apply {
+                    uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+                }
             }
-        }
-        runCatching {
-            context.startActivity(Intent.createChooser(intent, "分享 ${files.size} 项"))
-        }.onFailure { err ->
-            scope.launch { snackbarHostState.showSnackbar("无法分享：${err.message ?: "没有可用应用"}") }
+            runCatching {
+                context.startActivity(Intent.createChooser(intent, "分享 ${files.size} 项"))
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar("无法分享：${err.message ?: "没有可用应用"}")
+            }
         }
     }
 
     fun openWith(entry: Entry) {
-        val uri = shareUriOf(entry.node)
-        if (uri == null) {
-            scope.launch { snackbarHostState.showSnackbar("无法生成文件链接") }
-            return
-        }
-        val ext = entry.name.substringAfterLast('.', "").lowercase()
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mime)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching {
-            context.startActivity(Intent.createChooser(intent, "用其他应用打开"))
-        }.onFailure { err ->
-            scope.launch { snackbarHostState.showSnackbar("找不到能打开它的应用：${err.message.orEmpty()}") }
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) { shareUriOf(entry.node) }
+            if (uri == null) {
+                snackbarHostState.showSnackbar("无法生成文件链接")
+                return@launch
+            }
+            val ext = entry.name.substringAfterLast('.', "").lowercase()
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching {
+                context.startActivity(Intent.createChooser(intent, "用其他应用打开"))
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar("找不到能打开它的应用：${err.message.orEmpty()}")
+            }
         }
     }
 
@@ -322,6 +338,7 @@ fun BrowserScreen(
                                 onOpenTree = { treePicker.launch(null) },
                                 onJump = { jumpPaneId = activePaneId },
                                 onOpenPlaces = { showPlaces = true },
+                                onOpenRemotes = { showRemotes = true },
                                 onOpenTasks = onOpenTasks,
                                 onOpenTrash = onOpenTrash,
                                 onOpenSettings = onOpenSettings,
@@ -431,6 +448,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
+                                onRequestRemote = { showRemotes = true },
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -445,6 +463,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
+                                onRequestRemote = { showRemotes = true },
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -461,6 +480,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
+                                onRequestRemote = { showRemotes = true },
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -475,6 +495,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
+                                onRequestRemote = { showRemotes = true },
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -493,6 +514,7 @@ fun BrowserScreen(
                         onRequestJump = { jumpPaneId = it },
                         onRequestPermission = { requestAllFilesAccess() },
                         onOpenWith = { openWith(it) },
+                        onRequestRemote = { showRemotes = true },
                         snackbarHostState = snackbarHostState,
                         modifier = Modifier.weight(1f),
                     )
@@ -528,14 +550,19 @@ fun BrowserScreen(
     }
 
     if (confirmDelete) {
+        val hasRemote = selectedEntries.any { it.node is RemoteNode }
         ArkeDialog(
             onDismissRequest = { confirmDelete = false },
-            title = "移到回收站？",
-            subtitle = "将把选中的 ${selectedEntries.size} 项移到回收站。删除后可在提示条点「撤销」立即还原，也可在右上角菜单的「回收站」里找回。",
+            title = if (hasRemote) "永久删除？" else "移到回收站？",
+            subtitle = if (hasRemote) {
+                "将永久删除选中的 ${selectedEntries.size} 项。网络位置上的项目不会进入回收站，删除后无法恢复。"
+            } else {
+                "将把选中的 ${selectedEntries.size} 项移到回收站。删除后可在提示条点「撤销」立即还原，也可在右上角菜单的「回收站」里找回。"
+            },
             buttons = {
                 ArkeTextButton("取消", onClick = { confirmDelete = false })
                 ArkePrimaryButton(
-                    text = "移到回收站",
+                    text = if (hasRemote) "永久删除" else "移到回收站",
                     danger = true,
                     onClick = {
                         confirmDelete = false
@@ -572,6 +599,61 @@ fun BrowserScreen(
 
     if (showAbout) {
         AboutDialog(nativeVersion = ui.nativeVersion, onDismiss = { showAbout = false })
+    }
+
+    if (showRemotes) {
+        RemoteManagerDialog(
+            connections = ui.remoteConnections,
+            onAdd = {
+                showRemotes = false
+                remoteEditor = null
+                remoteEditorOpen = true
+            },
+            onEdit = { connection ->
+                showRemotes = false
+                remoteEditor = connection
+                remoteEditorOpen = true
+            },
+            onDelete = { connection -> viewModel.removeRemoteConnection(connection) },
+            onDismiss = { showRemotes = false },
+        )
+    }
+
+    if (remoteEditorOpen) {
+        RemoteEditDialog(
+            initial = remoteEditor,
+            onDismiss = {
+                remoteEditorOpen = false
+                showRemotes = true
+            },
+            onConfirm = { connection, password ->
+                viewModel.saveRemoteConnection(connection, password)
+                remoteEditorOpen = false
+                showRemotes = true
+            },
+        )
+    }
+
+    ui.remotePrompt?.let { prompt ->
+        when (prompt) {
+            is RemotePrompt.Password -> RemotePasswordDialog(
+                prompt = prompt,
+                onSubmit = { password, remember -> viewModel.submitRemotePassword(password, remember) },
+                onDismiss = viewModel::dismissRemotePrompt,
+            )
+
+            is RemotePrompt.HostKey -> RemoteHostKeyDialog(
+                prompt = prompt,
+                onTrust = { key -> viewModel.trustRemoteHostKey(key) },
+                onDismiss = viewModel::dismissRemotePrompt,
+            )
+
+            is RemotePrompt.Insecure -> RemoteInsecureDialog(
+                prompt = prompt,
+                onAllow = { viewModel.allowRemoteInsecure() },
+                onDismiss = viewModel::dismissRemotePrompt,
+            )
+        }
     }
 
     if (showPlaces) {

@@ -10,6 +10,7 @@ enum class TaskKind(val label: String) {
     COPY("复制"),
     MOVE("移动"),
     TRASH("移到回收站"),
+    DELETE("永久删除"),
     COMPRESS("压缩"),
     EXTRACT("解压"),
     RECEIVE("接收"),

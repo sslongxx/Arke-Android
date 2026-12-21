@@ -14,6 +14,10 @@ publish = false
 arke-formats = { git = "https://github.com/Koimsurai/Arke", rev = "5336b7c2c0c8b4e9ecea9019e949df6c61feb747" }
 # arke-core：压缩包目录预览（archive::list）、排序/筛选/递归搜索（sort / filter / search）。
 arke-core = { git = "https://github.com/Koimsurai/Arke", rev = "5336b7c2c0c8b4e9ecea9019e949df6c61feb747" }
+# arke-remote：SFTP / WebDAV / FTP 远程位置（网络位置，0.13.0）。
+arke-remote = { git = "https://github.com/Koimsurai/Arke", rev = "5336b7c2c0c8b4e9ecea9019e949df6c61feb747" }
+# WebDAV 的 HTTP 传输：ureq 3（rustls + Mozilla 根证书，纯 Rust；不依赖系统证书或 JNI）。
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 jni = "0.21"
 
 [profile.release]

@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.arke.android.core.index.IndexWork
 import com.arke.android.core.intent.SystemIntake
+import com.arke.android.core.remote.RemoteSession
 import com.arke.android.core.task.TaskManager
 import com.arke.android.core.task.TaskNotifications
 import com.arke.android.ui.ArkeApp
@@ -21,6 +22,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 初始化网络位置模块：known_hosts 与下载缓存都放在应用私有目录（不访问网络）
+        RemoteSession.init(applicationContext)
         // 初始化任务中心：恢复上次被中断的任务记录、创建通知渠道
         TaskManager.get(applicationContext)
         // 注册定期后台索引维护（WorkManager）

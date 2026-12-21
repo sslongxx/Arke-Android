@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
+import com.arke.android.core.storage.RemoteNode
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.ui.theme.Arke
 import kotlinx.coroutines.Dispatchers
@@ -40,14 +41,18 @@ private const val MAX_SVG_BYTES = 8L * 1024 * 1024
 @Composable
 internal fun RawPreview(entry: Entry, onSubtitle: (String) -> Unit) {
     val context = LocalContext.current
-    val file = (entry.node as? LocalNode)?.file
+    val localFile = (entry.node as? LocalNode)?.file
     var bitmap by remember(entry.node.key) { mutableStateOf<Bitmap?>(null) }
     var error by remember(entry.node.key) { mutableStateOf<String?>(null) }
     var info by remember(entry.node.key) { mutableStateOf("") }
 
     LaunchedEffect(entry.node.key) {
+        // 网络位置：先取到本机缓存，再交给原生 RAW 解析
+        val file = localFile ?: withContext(Dispatchers.IO) {
+            (entry.node as? RemoteNode)?.let { node -> runCatching { node.cachedFile() }.getOrNull() }
+        }
         if (file == null) {
-            error = "RAW 预览只支持本机文件；SAF 文档请先复制到本机目录"
+            error = "RAW 预览只支持本机文件，或先下载到本机目录再打开"
             return@LaunchedEffect
         }
         runCatching {

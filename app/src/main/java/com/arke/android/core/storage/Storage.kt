@@ -10,6 +10,9 @@ import com.arke.android.core.files.RenamePreview
 import com.arke.android.core.files.SortOrder
 import com.arke.android.core.files.sortEntries
 import com.arke.android.core.prefs.PlaceRef
+import com.arke.android.core.remote.RemoteClient
+import com.arke.android.core.remote.RemoteStore
+import com.arke.android.core.remote.RemoteUrls
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -19,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/** 「存储位置」页里「添加网络位置」入口的占位节点 key（点击时按 [Entry.action] 处理，不访问网络）。 */
+private const val ADD_REMOTE_KEY = "remote:add"
+
 /**
  * 存储仓库：列目录、进入目录、展示存储卷，以及文件操作（新建/重命名/移入回收站/复制/移动）。
  * 所有阻塞操作都切到 `Dispatchers.IO`；界面层只需要调用这些挂起函数。
@@ -26,6 +32,9 @@ import kotlinx.coroutines.withContext
 class StorageRepository(private val context: Context) {
 
     private val trash = TrashStore(context)
+
+    /** 网络位置连接的持久化（与界面共用同一个实例，保证缓存一致）。 */
+    val remoteStore = RemoteStore(context)
 
     /** 应用专属目录（不需要任何存储权限），同时存放首次启动的示例文件。 */
     fun appHome(): File =
@@ -255,6 +264,8 @@ class StorageRepository(private val context: Context) {
         when (node) {
             is LocalNode -> node.file.isDirectory && node.file.list()?.isEmpty() == true && node.file.delete()
             is SafNode -> node.doc.isDirectory && node.doc.listFiles().isEmpty() && node.doc.delete()
+            is RemoteNode -> node.isDirectory && node.list(showHidden = true).isEmpty() &&
+                runCatching { node.delete() }.getOrDefault(false)
         }
     }
 
@@ -268,6 +279,20 @@ class StorageRepository(private val context: Context) {
         if (source is LocalNode && dest is LocalNode) {
             val target = File(dest.file, targetName)
             if (source.file.renameTo(target)) return LocalNode(target)
+        }
+        // 同一台服务器上移动：直接改名，不必先下载再上传
+        if (source is RemoteNode && dest is RemoteNode &&
+            RemoteUrls.origin(source.url) == RemoteUrls.origin(dest.url)
+        ) {
+            val targetUrl = RemoteUrls.join(dest.url, targetName)
+            RemoteClient.rename(source.url, targetUrl)
+            return RemoteNode.fromUrl(
+                url = targetUrl,
+                name = targetName,
+                isDirectory = source.isDirectory,
+                sizeBytes = source.sizeBytes,
+                modifiedAt = source.modifiedAt,
+            )
         }
         NodeIo.copyNode(source, dest, targetName, onBytes = onBytes)
         val created = dest.child(targetName) ?: throw IOException("无法确认移动结果：$targetName")
@@ -286,6 +311,12 @@ class StorageRepository(private val context: Context) {
         source is SafNode && dest is SafNode -> source.treeUri == dest.treeUri &&
             dest.segments.size > source.segments.size &&
             dest.segments.take(source.segments.size) == source.segments
+
+        source is RemoteNode && dest is RemoteNode -> {
+            val src = source.url.trimEnd('/')
+            val dst = dest.url.trimEnd('/')
+            dst == src || dst.startsWith("$src/")
+        }
 
         else -> false
     }
@@ -315,6 +346,23 @@ class StorageRepository(private val context: Context) {
             node = LocalNode(appHome()),
             name = "应用专属目录",
             subtitle = "无需权限 · 存放示例文件",
+        )
+
+        // 已保存的网络位置（SFTP / WebDAV / FTP）：点击直接进入，连接在「更多 → 网络位置」管理
+        remoteStore.connections().forEach { conn ->
+            out += Entry(
+                node = RemoteNode.fromUrl(conn.rootUrl, name = conn.label, isDirectory = true),
+                name = conn.label,
+                subtitle = conn.subtitle,
+                isDirectory = true,
+            )
+        }
+        out += Entry(
+            node = RemoteNode(url = ADD_REMOTE_KEY, name = "添加网络位置", isDirectory = true),
+            name = "添加网络位置",
+            subtitle = "SFTP · WebDAV · FTP",
+            isDirectory = true,
+            action = EntryAction.ADD_REMOTE,
         )
         return out
     }
@@ -355,6 +403,8 @@ class StorageRepository(private val context: Context) {
             treeUri = node.treeUri.toString(),
             segments = node.segments,
         )
+
+        is RemoteNode -> PlaceRef(label = place.displayName, path = node.url)
     }
 
     /** 把保存的位置引用还原成可浏览的目录；目录已删除或授权失效时返回 null。 */
@@ -367,6 +417,13 @@ class StorageRepository(private val context: Context) {
             val node = SafNode(context, doc, uri, ref.segments)
             val title = ref.label.takeIf { it.isNotBlank() && it != doc.name }
             return Place.Folder(node, title = title)
+        }
+        if (RemoteUrls.isRemoteUrl(ref.path)) {
+            val parsed = RemoteUrls.parse(ref.path) ?: return null
+            val url = RemoteUrls.build(parsed.scheme, parsed.user, parsed.host, parsed.port, parsed.path)
+            val label = ref.label.takeIf { it.isNotBlank() }
+            val node = RemoteNode.fromUrl(url, name = label ?: RemoteUrls.name(url), isDirectory = true)
+            return Place.Folder(node)
         }
         val file = File(ref.path)
         if (!file.isDirectory) return null
@@ -408,6 +465,26 @@ class StorageRepository(private val context: Context) {
                 }
             }
         }
+
+        is RemoteNode -> {
+            val chain = ArrayDeque<String>()
+            var cursor: String? = node.url
+            while (cursor != null) {
+                chain.addFirst(cursor)
+                cursor = RemoteUrls.parent(cursor)
+            }
+            chain.mapIndexed { index, url ->
+                if (url == node.url) {
+                    place
+                } else if (index == 0) {
+                    val label = remoteStore.findByOrigin(RemoteUrls.origin(url))?.label
+                        ?: RemoteUrls.name(url)
+                    Place.Folder(RemoteNode.fromUrl(url, name = label, isDirectory = true))
+                } else {
+                    Place.Folder(RemoteNode.fromUrl(url, isDirectory = true))
+                }
+            }
+        }
     }
 
     /**
@@ -417,8 +494,15 @@ class StorageRepository(private val context: Context) {
      *  - 相对路径：../Download、子文件夹名（相对当前栏所在文件夹，支持 .. 与本机路径）
      */
     fun resolvePathInput(raw: String, relativeTo: Place.Folder?): Place.Folder? {
+        val text = raw.trim()
+        // 远程地址（sftp://…、https://…、http://…、ftp://…）直接按 URL 打开
+        if (RemoteUrls.isRemoteUrl(text)) {
+            val parsed = RemoteUrls.parse(text) ?: return null
+            val url = RemoteUrls.build(parsed.scheme, parsed.user, parsed.host, parsed.port, parsed.path)
+            return Place.Folder(RemoteNode.fromUrl(url, isDirectory = true))
+        }
         val base = (relativeTo?.node as? LocalNode)?.file
-        val file = resolveLocalPathInput(raw, roots(), base) ?: return null
+        val file = resolveLocalPathInput(text, roots(), base) ?: return null
         return Place.Folder(LocalNode(file))
     }
 

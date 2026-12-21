@@ -178,6 +178,11 @@ fun StorageNode.contentUri(context: Context): Uri? = when (this) {
     }.getOrNull()
 
     is SafNode -> doc.uri
+
+    // 远程文件先在缓存里取一份副本（阻塞网络操作，调用方要放在 IO 线程）
+    is RemoteNode -> runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cachedFile())
+    }.getOrNull()
 }
 
 /** 从授权树根按分段走到目标目录；任一段不存在返回 null。 */

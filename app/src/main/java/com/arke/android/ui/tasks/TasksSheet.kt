@@ -282,7 +282,7 @@ private fun rowDetail(task: FileTask): String = when (task.status) {
 private fun iconFor(kind: TaskKind): Int = when (kind) {
     TaskKind.COPY -> R.drawable.ic_arke_copy
     TaskKind.MOVE -> R.drawable.ic_arke_cut
-    TaskKind.TRASH -> R.drawable.ic_arke_trash
+    TaskKind.TRASH, TaskKind.DELETE -> R.drawable.ic_arke_trash
     TaskKind.COMPRESS, TaskKind.EXTRACT -> R.drawable.ic_arke_zip
     TaskKind.RECEIVE -> R.drawable.ic_arke_folder_plus
 }
