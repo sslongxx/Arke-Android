@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -645,35 +646,42 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                     color = c.paper,
                     border = BorderStroke(1.dp, c.line),
                 ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                    ) {
-                        items(children, key = { it.path }) { child ->
-                            ArchiveChildRow(
-                                child = child,
-                                editable = editable,
-                                menuExpanded = rowMenuPath == child.path,
-                                onClick = { openChild(child) },
-                                onMenuOpen = { rowMenuPath = child.path },
-                                onMenuDismiss = { if (rowMenuPath == child.path) rowMenuPath = null },
-                                onRename = {
-                                    rowMenuPath = null
-                                    renameChild = child
-                                },
-                                onDelete = {
-                                    rowMenuPath = null
-                                    deleteChild = child
-                                },
+                    val truncated = !currentListing.complete || currentListing.items.size >= ARCHIVE_MAX_ITEMS
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // 截断提示固定在上方，不随 20000 条列表滚走。
+                        if (truncated) {
+                            Text(
+                                text = "压缩包条目很多，只列出了前 ${ARCHIVE_MAX_ITEMS} 项；解压后可查看完整内容。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.ink,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(c.signalWash)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
-                        if (!currentListing.complete || currentListing.items.size >= ARCHIVE_MAX_ITEMS) {
-                            item {
-                                Text(
-                                    text = "压缩包条目很多，只列出了前 ${ARCHIVE_MAX_ITEMS} 项；解压后可查看完整内容。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.muted,
-                                    modifier = Modifier.padding(16.dp),
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                        ) {
+                            items(children, key = { it.path }) { child ->
+                                ArchiveChildRow(
+                                    child = child,
+                                    editable = editable,
+                                    menuExpanded = rowMenuPath == child.path,
+                                    onClick = { openChild(child) },
+                                    onMenuOpen = { rowMenuPath = child.path },
+                                    onMenuDismiss = { if (rowMenuPath == child.path) rowMenuPath = null },
+                                    onRename = {
+                                        rowMenuPath = null
+                                        renameChild = child
+                                    },
+                                    onDelete = {
+                                        rowMenuPath = null
+                                        deleteChild = child
+                                    },
                                 )
                             }
                         }

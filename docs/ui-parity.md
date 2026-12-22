@@ -1,7 +1,7 @@
 # 原版 Arke 界面与 Android 端对照
 
 对照对象：桌面端 [Koimsurai/Arke](https://github.com/Koimsurai/Arke)（Windows / Linux，Rust + GPUI）与
-Arke Android 0.16.0。桌面端以 2026-12 的 README、`.github/assets` 截图（layout-editor、split-view）与
+Arke Android 0.16.1（0.16.0 起）。桌面端以 2026-12 的 README、`.github/assets` 截图（layout-editor、split-view）与
 docs 目录为依据。
 
 ## 原版桌面端怎么排布
@@ -15,7 +15,7 @@ docs 目录为依据。
 
 ## 差异来源：设备差异还是移植缺口
 
-| 能力 | 原版桌面端 | Android 0.16.0 | 性质 |
+| 能力 | 原版桌面端 | Android 0.16.1 | 性质 |
 | --- | --- | --- | --- |
 | 每窗格独立导航 | 每个 split 窗格有自己的路径栏、返回 / 向上按钮 | 双栏时每栏头部自带返回键（多选时变为退出多选）、名称与路径、跳转按钮；单栏由顶栏返回键承担 | 以前是移植缺口，0.16 已补齐 |
 | 工具栏自定义 | 布局编辑器拖拽 / 隐藏按钮 | 设置 → 浏览 → 顶栏工具栏，勾选最多 4 个按钮；「更多」始终保留 | 桌面用拖拽，手机用勾选（平台差异 + 0.16 补齐） |

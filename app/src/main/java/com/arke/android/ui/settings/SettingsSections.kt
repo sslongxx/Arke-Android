@@ -2,7 +2,9 @@ package com.arke.android.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.arke.android.R
@@ -62,7 +67,7 @@ data class SettingsValues(
     val indexScanning: Boolean = false,
     val indexStatus: String = "",
     val remoteCount: Int = 0,
-    val versionName: String = "0.16.0",
+    val versionName: String = "0.16.1",
 )
 
 @Composable
@@ -100,7 +105,9 @@ internal fun AppearanceSection(
         ) {
             ArkeCardHeading("主题模式")
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemeMode.entries.forEach { option ->
@@ -114,7 +121,11 @@ internal fun AppearanceSection(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { onModeChange(option) }
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { onModeChange(option) },
+                            )
                             .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -151,7 +162,9 @@ internal fun AppearanceSection(
             val entries = ArkeAccent.entries
             entries.chunked(5).forEach { row ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     row.forEach { item ->
@@ -161,7 +174,12 @@ internal fun AppearanceSection(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .clickable { onAccentChange(item.id) }
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = { onAccentChange(item.id) },
+                                )
+                                .semantics { contentDescription = item.label }
                                 .padding(5.dp)
                                 .border(
                                     width = if (selected) 2.dp else 1.dp,
@@ -176,7 +194,7 @@ internal fun AppearanceSection(
                             if (selected) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_arke_check),
-                                    contentDescription = "${item.label}（已选）",
+                                    contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -287,14 +305,22 @@ internal fun BrowsingSection(
                 title = "显示隐藏文件",
                 description = "显示以「.」开头的文件与文件夹",
                 trailing = {
-                    ArkeSwitch(checked = values.showHidden, onCheckedChange = onShowHiddenChange)
+                    ArkeSwitch(
+                        checked = values.showHidden,
+                        onCheckedChange = onShowHiddenChange,
+                        contentDescription = "显示隐藏文件",
+                    )
                 },
             )
             ArkeSettingRow(
                 title = "显示缩略图",
                 description = "为图片、视频、PDF 与文件夹生成缩略图；关闭可省去解码开销",
                 trailing = {
-                    ArkeSwitch(checked = values.showThumbnails, onCheckedChange = onShowThumbnailsChange)
+                    ArkeSwitch(
+                        checked = values.showThumbnails,
+                        onCheckedChange = onShowThumbnailsChange,
+                        contentDescription = "显示缩略图",
+                    )
                 },
             )
         }
@@ -311,7 +337,11 @@ internal fun BrowsingSection(
                     title = "平板默认双栏",
                     description = "开启后平板启动时进入双栏；手动切换后会被会话记住，不会反复打开。",
                     trailing = {
-                        ArkeSwitch(checked = values.tabletAutoDual, onCheckedChange = onTabletAutoDualChange)
+                        ArkeSwitch(
+                            checked = values.tabletAutoDual,
+                            onCheckedChange = onTabletAutoDualChange,
+                            contentDescription = "平板默认双栏",
+                        )
                     },
                 )
                 Text(
@@ -363,11 +393,14 @@ private fun ToolbarSettingsCard(
                                     .clip(shape)
                                     .background(if (on) c.signalWash else Color.Transparent)
                                     .border(1.dp, if (on) c.signal else c.line, shape)
-                                    .clickable(enabled = canToggle) {
-                                        onChange(
-                                            if (on) selected - action else selected + action,
-                                        )
-                                    }
+                                    .toggleable(
+                                        value = on,
+                                        enabled = canToggle,
+                                        role = Role.Checkbox,
+                                        onValueChange = {
+                                            onChange(if (on) selected - action else selected + action)
+                                        },
+                                    )
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

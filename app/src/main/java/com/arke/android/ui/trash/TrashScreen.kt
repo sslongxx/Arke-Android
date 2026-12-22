@@ -67,6 +67,10 @@ fun TrashScreen(
 
     BackHandler(onBack = onClose)
 
+    // 页面每次进入都会重新组合；ViewModel 是 Activity 级复用的，进入时必须重新读取，
+    // 否则先打开过空回收站、关闭后删除文件再进来仍显示旧列表。
+    LaunchedEffect(Unit) { viewModel.load() }
+
     LaunchedEffect(state.message) {
         val message = state.message
         if (message != null) {

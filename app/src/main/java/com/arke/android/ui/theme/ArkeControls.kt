@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -252,6 +257,7 @@ fun <T> ArkeSegmented(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(c.wash)
+            .selectableGroup()
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -269,7 +275,8 @@ fun <T> ArkeSegmented(
                             Modifier
                         },
                     )
-                    .clickable { if (!on) onSelect(option) }
+                    // 用 selectable 暴露单选语义：读屏会读出选项文字与“已选中 / 未选中”。
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { if (!on) onSelect(option) })
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -294,13 +301,18 @@ fun ArkeSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentDescription: String? = null,
 ) {
     val c = Arke.colors
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
         enabled = enabled,
-        modifier = modifier,
+        modifier = if (contentDescription != null) {
+            modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            modifier
+        },
         colors = SwitchDefaults.colors(
             checkedThumbColor = c.onSignal,
             checkedTrackColor = c.signal,

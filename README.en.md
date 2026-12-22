@@ -9,7 +9,7 @@
 
 Arke Android is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.16.0** (versionCode 30)
+- Current version: **0.16.1** (versionCode 31)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/Arke-Android/releases)
@@ -232,7 +232,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.arke.android` |
-| Current version | 0.16.0 (versionCode 30) |
+| Current version | 0.16.1 (versionCode 31) |
 | Supported ABIs | arm64-v8a, x86_64 |
 
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.

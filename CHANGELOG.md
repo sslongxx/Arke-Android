@@ -3,6 +3,18 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.16.1] — 2026-12-22
+
+真机 UI 测试报告（`0.15.2`，iFLYTEK CB-C6-STU / Android 9）发现问题的修复。
+
+### 修复
+- **回收站重新进入不刷新**（`ui/trash/TrashViewModel.kt`、`ui/trash/TrashScreen.kt`）：`TrashViewModel` 不再只在 `init` 中加载；`TrashScreen` 每次进入组合时通过 `LaunchedEffect(Unit)` 调用 `load()`。先打开空回收站、关闭后删除文件再进来，会立即看到新条目；既有的还原 / 永久删除 / 清空仍会在操作后重新加载。
+- **压缩包截断提示位置**（`ui/preview/ArchiveScreen.kt`）：超过 20000 条（或条目未读全）时，「压缩包条目很多，只列出了前 20000 项；解压后可查看完整内容。」从 20000 项列表的末尾移到列表上方固定条幅（`signalWash` 底色），不随滚动消失。
+
+### 无障碍
+- **设置页控件语义**（`ui/theme/ArkeControls.kt`、`ui/settings/SettingsSections.kt`）：`ArkeSegmented` 改为 `selectableGroup` + `selectable(role = RadioButton)`；主题模式与强调色色点同样使用单选语义并带名称（色点 `contentDescription = 颜色名`）；`ArkeSwitch` 新增可选 `contentDescription` 并在显示隐藏文件 / 缩略图 / 平板默认双栏三处传入标题；工具栏自定义项改为 `toggleable(role = Checkbox)`。读屏与无障碍节点树可读出选项名称与选中状态。
+- 版本号 `0.16.1`（versionCode 31）。
+
 ## [0.16.0] — 2026-12-22
 
 「操作手感」：补上双栏每栏导航、工具栏自定义、栏激活与滑动范围多选，并对照原版 Arke 梳理桌面与手机差异。

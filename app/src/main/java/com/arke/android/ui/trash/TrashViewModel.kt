@@ -27,10 +27,6 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(TrashUiState())
     val state: StateFlow<TrashUiState> = _state.asStateFlow()
 
-    init {
-        load()
-    }
-
     fun load() {
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {

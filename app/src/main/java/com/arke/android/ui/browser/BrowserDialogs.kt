@@ -186,13 +186,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.16.0（手感与工具栏自定义）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.16.1（真机测试修复）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.16.1：真机 UI 测试修复——回收站每次进入都会重新读取（先打开过空回收站、之后删除文件再进来不再显示旧列表）；压缩包超过 20000 条时的截断提示固定在列表上方，不随长列表滚走；设置页的主题模式、强调色、字号 / 密度分段选择、开关与工具栏勾选补充单选 / 勾选 / 开关语义标签，读屏可读。\n" +
                 "0.16.0：双栏每栏左上角自带返回键，双栏时顶栏收为 40dp 只留工具栏；顶栏工具栏可在设置里勾选（最多 4 个，默认搜索 / 书签 / 存储位置 / 刷新，「更多」始终保留）；双栏下点击空白、栏头或滑动列表即可激活该栏；多选支持在条目上左滑，从上一个选中项范围多选到此处（列表 / 网格 / 照片视图），长按仍进入选择。\n" +
                 "0.15.2：压缩顶部区域——顶栏改为 48dp 紧凑布局（左侧「上一级」箭头、中间名称与路径两行小字），标签条与双栏标题条同步收紧。\n" +
                 "0.15.1：修复标签页条被撑满整屏导致看不到文件的问题；并回退部分界面精简——恢复顶栏「回到存储位置 / 刷新」与菜单里的新建标签页、添加书签、双栏模式、关闭标签页、显示隐藏文件，平板默认双栏改为默认关闭。\n" +
