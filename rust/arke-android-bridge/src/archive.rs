@@ -57,13 +57,14 @@ fn map_archive_error(err: &ArchiveError) -> (String, &'static str) {
         ArchiveError::Unchangeable { reason } => {
             (unchangeable_message(*reason).to_owned(), "unchangeable")
         }
-        ArchiveError::ItemExists { name } => {
-            (format!("压缩包里已经有同名项目：{name}"), "exists")
-        }
+        ArchiveError::ItemExists { name } => (format!("压缩包里已经有同名项目：{name}"), "exists"),
         ArchiveError::IntoItself { name } => {
             (format!("不能把文件夹移动到它自己里面：{name}"), "other")
         }
-        ArchiveError::Changed { .. } => ("压缩包在操作过程中被其他程序修改，请重试".to_owned(), "other"),
+        ArchiveError::Changed { .. } => (
+            "压缩包在操作过程中被其他程序修改，请重试".to_owned(),
+            "other",
+        ),
         ArchiveError::MissingPart { path } => {
             let name = path
                 .file_name()
@@ -81,6 +82,11 @@ fn map_archive_error(err: &ArchiveError) -> (String, &'static str) {
         ArchiveError::CorruptTar { .. } => ("tar 压缩包数据已损坏".to_owned(), "corrupt"),
         other => (other.to_string(), "other"),
     }
+}
+
+fn archive_error_json(err: &ArchiveError) -> String {
+    let (message, code) = map_archive_error(err);
+    error_json(&message, code)
 }
 
 /// 按文件头判断格式，读不到再按扩展名。
@@ -146,7 +152,12 @@ struct TreeCache {
 }
 
 impl TreeCache {
-    fn lookup(&mut self, path: &Path, len: u64, modified: Option<SystemTime>) -> Option<Arc<ArchiveTree>> {
+    fn lookup(
+        &mut self,
+        path: &Path,
+        len: u64,
+        modified: Option<SystemTime>,
+    ) -> Option<Arc<ArchiveTree>> {
         let at = self
             .entries
             .iter()
@@ -179,12 +190,10 @@ impl TreeCache {
             tree,
             items,
         });
-        loop {
-            let total: usize = self.entries.iter().map(|c| c.items).sum();
-            if self.entries.len() <= KEEP_TREES && total <= KEEP_TREE_ITEMS {
-                break;
-            }
-            self.entries.remove(0);
+        let mut total: usize = self.entries.iter().map(|c| c.items).sum();
+        while self.entries.len() > KEEP_TREES || total > KEEP_TREE_ITEMS {
+            let removed = self.entries.remove(0);
+            total -= removed.items;
         }
     }
 
@@ -197,6 +206,10 @@ static TREE_CACHE: OnceLock<Mutex<TreeCache>> = OnceLock::new();
 
 fn tree_cache() -> &'static Mutex<TreeCache> {
     TREE_CACHE.get_or_init(|| Mutex::new(TreeCache::default()))
+}
+
+fn lock_tree_cache() -> std::sync::MutexGuard<'static, TreeCache> {
+    tree_cache().lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn file_stamp(path: &Path) -> Option<(u64, Option<SystemTime>)> {
@@ -213,10 +226,7 @@ fn tree_for(
 ) -> Result<Arc<ArchiveTree>, ArchiveError> {
     let stamp = file_stamp(path);
     if let Some((len, modified)) = stamp
-        && let Some(tree) = tree_cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .lookup(path, len, modified)
+        && let Some(tree) = lock_tree_cache().lookup(path, len, modified)
     {
         return Ok(tree);
     }
@@ -232,10 +242,7 @@ fn tree_for(
     };
     let tree = Arc::new(read_tree(path, kind, &opts)?);
     if let Some((len, modified)) = stamp {
-        tree_cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(path.to_path_buf(), len, modified, Arc::clone(&tree));
+        lock_tree_cache().insert(path.to_path_buf(), len, modified, Arc::clone(&tree));
     }
     Ok(tree)
 }
@@ -304,7 +311,10 @@ fn tree_listing_json(
     collect_items(tree, NodeId::ROOT, "", max, &mut items, &mut truncated);
     let (changeable, change_error) = match tree.changeable() {
         Ok(()) => (true, Value::Null),
-        Err(reason) => (false, Value::String(unchangeable_message(reason).to_owned())),
+        Err(reason) => (
+            false,
+            Value::String(unchangeable_message(reason).to_owned()),
+        ),
     };
     let encrypted = any_encrypted(tree);
     json!({
@@ -375,15 +385,13 @@ pub fn entries_path_json(path: &str, max: usize, password: Option<&str>) -> Stri
     }
     match tree_for(Path::new(path), kind, password) {
         Ok(tree) => tree_listing_json(kind, &tree, max),
-        Err(err) => {
-            let (message, code) = map_archive_error(&err);
-            error_json(&message, code)
-        }
+        Err(err) => archive_error_json(&err),
     }
 }
 
 // ───────────────────────── 后台解压（进度 / 取消） ─────────────────────────
 
+#[derive(Default)]
 struct ExtractState {
     running: bool,
     finished: bool,
@@ -396,24 +404,6 @@ struct ExtractState {
     cancelled: bool,
     error: Option<String>,
     dest: String,
-}
-
-impl Default for ExtractState {
-    fn default() -> Self {
-        Self {
-            running: false,
-            finished: false,
-            done: 0,
-            total: 0,
-            files: 0,
-            dirs: 0,
-            skipped_existing: 0,
-            skipped_unsafe: 0,
-            cancelled: false,
-            error: None,
-            dest: String::new(),
-        }
-    }
 }
 
 static EXTRACT_STATE: OnceLock<Mutex<ExtractState>> = OnceLock::new();
@@ -477,8 +467,13 @@ pub fn extract_start(archive_path: &str, dest_path: &str, password: Option<&str>
                     password: password_owned.as_deref(),
                     workers: extract_workers(kind),
                 };
-                archive::extract(Path::new(&archive_owned), Path::new(&dest_owned), kind, &opts)
-                    .map_err(|err| map_archive_error(&err))
+                archive::extract(
+                    Path::new(&archive_owned),
+                    Path::new(&dest_owned),
+                    kind,
+                    &opts,
+                )
+                .map_err(|err| map_archive_error(&err))
             };
             let mut state = state_lock().lock().unwrap_or_else(|e| e.into_inner());
             state.running = false;
@@ -546,7 +541,12 @@ pub fn extract_one_json(
         Err(message) => return error_json(&message, "format"),
     };
     if extra::is_extra(kind) {
-        return match extra::extract_one(kind, Path::new(archive_path), entry_path, Path::new(dest_dir)) {
+        return match extra::extract_one(
+            kind,
+            Path::new(archive_path),
+            entry_path,
+            Path::new(dest_dir),
+        ) {
             Ok(file) => json!({"ok": true, "file": file.to_string_lossy()}).to_string(),
             Err(err) => error_json(&err.message, err.code),
         };
@@ -555,10 +555,7 @@ pub fn extract_one_json(
     let cancel = AtomicBool::new(false);
     let tree = match tree_for(archive_path, kind, password) {
         Ok(tree) => tree,
-        Err(err) => {
-            let (message, code) = map_archive_error(&err);
-            return error_json(&message, code);
-        }
+        Err(err) => return archive_error_json(&err),
     };
     let Some(node_id) = tree.find(entry_path) else {
         return error_json("压缩包里找不到这个文件（可能列表未读全）", "other");
@@ -594,10 +591,7 @@ pub fn extract_one_json(
             }
             json!({"ok": true, "file": file_path.to_string_lossy()}).to_string()
         }
-        Err(err) => {
-            let (message, code) = map_archive_error(&err);
-            error_json(&message, code)
-        }
+        Err(err) => archive_error_json(&err),
     }
 }
 
@@ -661,15 +655,11 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
         Err(err) => return error_json(&format!("修改指令格式错误：{err}"), "other"),
     };
     if ops.is_empty() {
-        return json!({"ok": true, "files": 0, "dirs": 0, "moved": 0, "deleted": 0})
-            .to_string();
+        return json!({"ok": true, "files": 0, "dirs": 0, "moved": 0, "deleted": 0}).to_string();
     }
     let tree = match tree_for(Path::new(archive_path), kind, None) {
         Ok(tree) => tree,
-        Err(err) => {
-            let (message, code) = map_archive_error(&err);
-            return error_json(&message, code);
-        }
+        Err(err) => return archive_error_json(&err),
     };
     if let Err(reason) = tree.changeable() {
         return error_json(unchangeable_message(reason), "unchangeable");
@@ -701,10 +691,7 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
     };
     match change_zip(Path::new(archive_path), tree.stamp(), &changes, &opts) {
         Ok(summary) => {
-            tree_cache()
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .invalidate(Path::new(archive_path));
+            lock_tree_cache().invalidate(Path::new(archive_path));
             json!({
             "ok": true,
             "files": summary.files,
@@ -718,401 +705,9 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
             })
             .to_string()
         }
-        Err(err) => {
-            let (message, code) = map_archive_error(&err);
-            error_json(&message, code)
-        }
+        Err(err) => archive_error_json(&err),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Write as _;
-    use std::sync::Mutex;
-    use std::time::{Duration, Instant};
-
-    /// 后台解压状态是进程级单例，涉及解压的测试串行跑。
-    static TEST_EXTRACT_LOCK: Mutex<()> = Mutex::new(());
-
-    fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "arke-archive-test-{tag}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn sample_zip(dir: &Path) -> PathBuf {
-        let path = dir.join("demo.zip");
-        let file = std::fs::File::create(&path).unwrap();
-        let mut zip = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default();
-        zip.start_file("docs/readme.txt", options).unwrap();
-        zip.write_all(b"hello archive").unwrap();
-        zip.start_file("top.txt", options).unwrap();
-        zip.write_all(b"top").unwrap();
-        zip.finish().unwrap();
-        path
-    }
-
-    #[test]
-    fn lists_zip_by_path() {
-        let dir = temp_dir("list");
-        let zip = sample_zip(&dir);
-        let json = entries_path_json(zip.to_str().unwrap(), 100, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        assert_eq!(root["files"], 2, "{json}");
-        assert_eq!(root["changeable"], true, "{json}");
-        assert_eq!(root["passwordSupported"], true, "{json}");
-        let paths: Vec<&str> = root["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|i| i["path"].as_str().unwrap())
-            .collect();
-        assert!(paths.contains(&"docs/readme.txt"), "{paths:?}");
-        assert!(paths.contains(&"top.txt"), "{paths:?}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn extracts_and_reads_one() {
-        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = temp_dir("extract");
-        let zip = sample_zip(&dir);
-        let dest = dir.join("out");
-        let started = extract_start(zip.to_str().unwrap(), dest.to_str().unwrap(), None);
-        assert!(started.contains("\"ok\":true"), "{started}");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let status = extract_status_json();
-            if status.contains("\"finished\":true") {
-                assert!(!status.contains("\"error\":\""), "{status}");
-                break;
-            }
-            assert!(Instant::now() < deadline, "extract timed out: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(std::fs::read(dest.join("docs/readme.txt")).unwrap(), b"hello archive");
-
-        let one_dir = dir.join("one");
-        let one = extract_one_json(
-            zip.to_str().unwrap(),
-            "docs/readme.txt",
-            one_dir.to_str().unwrap(),
-            None,
-        );
-        assert!(one.contains("\"ok\":true"), "{one}");
-        assert_eq!(std::fs::read(one_dir.join("readme.txt")).unwrap(), b"hello archive");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn changes_zip_add_move_mkdir_delete() {
-        let dir = temp_dir("change");
-        let zip = sample_zip(&dir);
-        let extra_file = dir.join("new.txt");
-        std::fs::write(&extra_file, b"brand new").unwrap();
-        let ops = serde_json::json!([
-            {"op": "mkdir", "path": "fresh"},
-            {"op": "add", "from": extra_file.to_string_lossy(), "to": "fresh/new.txt", "clash": "fail"},
-            {"op": "move", "from": "top.txt", "to": "fresh/top-renamed.txt", "clash": "fail"},
-            {"op": "delete", "path": "docs/readme.txt"}
-        ])
-        .to_string();
-        let json = change_json(zip.to_str().unwrap(), &ops, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        assert_eq!(root["files"], 1, "{json}");
-        assert_eq!(root["moved"], 1, "{json}");
-        assert_eq!(root["deleted"], 1, "{json}");
-
-        let listing = entries_path_json(zip.to_str().unwrap(), 100, None);
-        let listing: Value = serde_json::from_str(&listing).unwrap();
-        let paths: Vec<&str> = listing["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|i| i["path"].as_str().unwrap())
-            .collect();
-        assert!(paths.contains(&"fresh/new.txt"), "{paths:?}");
-        assert!(paths.contains(&"fresh/top-renamed.txt"), "{paths:?}");
-        assert!(!paths.contains(&"top.txt"), "{paths:?}");
-        assert!(!paths.contains(&"docs/readme.txt"), "{paths:?}");
-
-        // 同名再添加：按 fail 策略应报 exists
-        let ops = serde_json::json!([
-            {"op": "add", "from": extra_file.to_string_lossy(), "to": "fresh/new.txt", "clash": "fail"}
-        ])
-        .to_string();
-        let json = change_json(zip.to_str().unwrap(), &ops, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], false, "{json}");
-        assert_eq!(root["code"], "exists", "{json}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn tar_compressed_formats_roundtrip() {
-        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        use std::io::Write as _;
-        let dir = temp_dir("tarx");
-        let mut tar_bytes = Vec::new();
-        {
-            let mut builder = tar::Builder::new(&mut tar_bytes);
-            let data = b"compressed tar hello";
-            let mut header = tar::Header::new_gnu();
-            header.set_size(data.len() as u64);
-            header.set_mode(0o644);
-            header.set_cksum();
-            builder.append_data(&mut header, "inner/hello.txt", &data[..]).unwrap();
-            builder.finish().unwrap();
-        }
-
-        // xz
-        let xz_path = dir.join("sample.tar.xz");
-        {
-            let file = std::fs::File::create(&xz_path).unwrap();
-            let mut writer = lzma_rust2::XzWriter::new(file, lzma_rust2::XzOptions::default()).unwrap();
-            writer.write_all(&tar_bytes).unwrap();
-            writer.finish().unwrap();
-        }
-        let json = entries_path_json(xz_path.to_str().unwrap(), 100, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        assert_eq!(root["files"], 1, "{json}");
-        assert_eq!(root["items"][0]["path"], "inner/hello.txt", "{json}");
-        let out = dir.join("out-xz");
-        let started = extract_start(xz_path.to_str().unwrap(), out.to_str().unwrap(), None);
-        assert!(started.contains("\"ok\":true"), "{started}");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let status = extract_status_json();
-            if status.contains("\"finished\":true") {
-                assert!(!status.contains("\"error\":\""), "{status}");
-                break;
-            }
-            assert!(Instant::now() < deadline, "extract timed out: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(std::fs::read(out.join("inner/hello.txt")).unwrap(), b"compressed tar hello");
-
-        // bzip2
-        let bz_path = dir.join("sample.tar.bz2");
-        {
-            let file = std::fs::File::create(&bz_path).unwrap();
-            let mut writer = bzip2::write::BzEncoder::new(file, bzip2::Compression::default());
-            writer.write_all(&tar_bytes).unwrap();
-            writer.finish().unwrap();
-        }
-        let json = entries_path_json(bz_path.to_str().unwrap(), 100, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        let one = extract_one_json(bz_path.to_str().unwrap(), "inner/hello.txt", dir.join("one-bz").to_str().unwrap(), None);
-        assert!(one.contains("\"ok\":true"), "{one}");
-
-        // zstd
-        let zst_path = dir.join("sample.tar.zst");
-        {
-            let encoded = ruzstd::encoding::compress_to_vec(
-                &tar_bytes[..],
-                ruzstd::encoding::CompressionLevel::Fastest,
-            );
-            std::fs::write(&zst_path, encoded).unwrap();
-        }
-        let json = entries_path_json(zst_path.to_str().unwrap(), 100, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        assert_eq!(root["files"], 1, "{json}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn rar5_store_lists_and_extracts() {
-        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = temp_dir("rar");
-        let path = dir.join("demo.rar");
-        let mut builder = rar_codec::ArchiveBuilder::new();
-        builder.add_stored("docs/inside.txt", b"rar payload").unwrap();
-        std::fs::write(&path, builder.finish()).unwrap();
-        let json = entries_path_json(path.to_str().unwrap(), 100, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        assert_eq!(root["files"], 1, "{json}");
-        assert_eq!(root["changeable"], false, "{json}");
-        assert_eq!(root["items"][0]["path"], "docs/inside.txt", "{json}");
-
-        let out = dir.join("out-rar");
-        let started = extract_start(path.to_str().unwrap(), out.to_str().unwrap(), None);
-        assert!(started.contains("\"ok\":true"), "{started}");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let status = extract_status_json();
-            if status.contains("\"finished\":true") {
-                assert!(!status.contains("\"error\":\""), "{status}");
-                break;
-            }
-            assert!(Instant::now() < deadline, "extract timed out: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(std::fs::read(out.join("docs/inside.txt")).unwrap(), b"rar payload");
-        let one = extract_one_json(path.to_str().unwrap(), "docs/inside.txt", dir.join("one-rar").to_str().unwrap(), None);
-        assert!(one.contains("\"ok\":true"), "{one}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn encrypted_zip_asks_for_password() {
-        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = temp_dir("enc");
-        let path = dir.join("secret.zip");
-        {
-            let file = std::fs::File::create(&path).unwrap();
-            let mut zip = zip::ZipWriter::new(file);
-            let options = zip::write::SimpleFileOptions::default()
-                .with_aes_encryption(zip::AesMode::Aes256, "pw123");
-            zip.start_file("secret.txt", options).unwrap();
-            zip.write_all(b"top secret").unwrap();
-            zip.finish().unwrap();
-        }
-        let json = entries_path_json(path.to_str().unwrap(), 100, None);
-        let root: Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(root["ok"], true, "{json}");
-        assert_eq!(root["encrypted"], true, "{json}");
-
-        let out = dir.join("out-none");
-        let started = extract_start(path.to_str().unwrap(), out.to_str().unwrap(), None);
-        assert!(started.contains("\"ok\":true"), "{started}");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let status: Value = serde_json::from_str(&extract_status_json()).unwrap();
-            if status["finished"] == true {
-                assert!(status["error"].as_str().unwrap_or("").contains("密码"), "{status}");
-                break;
-            }
-            assert!(Instant::now() < deadline, "extract timed out: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-
-        let out_ok = dir.join("out-ok");
-        let started = extract_start(path.to_str().unwrap(), out_ok.to_str().unwrap(), Some("pw123"));
-        assert!(started.contains("\"ok\":true"), "{started}");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let status: Value = serde_json::from_str(&extract_status_json()).unwrap();
-            if status["finished"] == true {
-                assert!(status["error"].is_null(), "{status}");
-                break;
-            }
-            assert!(Instant::now() < deadline, "extract timed out: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(std::fs::read(out_ok.join("secret.txt")).unwrap(), b"top secret");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// 写一个含 `count` 个小文件的 zip，用于并行解压与缓存测试。
-    fn many_files_zip(dir: &Path, name: &str, count: usize) -> PathBuf {
-        let path = dir.join(name);
-        let file = std::fs::File::create(&path).unwrap();
-        let mut zip = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default();
-        for i in 0..count {
-            zip.start_file(format!("d{}/f{i}.txt", i % 5), options).unwrap();
-            zip.write_all(format!("content-{i}").as_bytes()).unwrap();
-        }
-        zip.finish().unwrap();
-        path
-    }
-
-    fn wait_extract_finished() -> Value {
-        let deadline = Instant::now() + Duration::from_secs(15);
-        loop {
-            let status: Value = serde_json::from_str(&extract_status_json()).unwrap();
-            if status["finished"] == true {
-                return status;
-            }
-            assert!(Instant::now() < deadline, "extract timed out: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    #[test]
-    fn cache_reuses_tree_and_invalidates_on_change() {
-        let dir = temp_dir("cache");
-        let zip = sample_zip(&dir);
-        let path = Path::new(&zip);
-        let first = tree_for(path, ArchiveKind::Zip, None).unwrap();
-        let second = tree_for(path, ArchiveKind::Zip, None).unwrap();
-        assert!(Arc::ptr_eq(&first, &second));
-        // 列目录后取包内单文件，用的是同一棵树，不再重读压缩包
-        let _ = entries_path_json(zip.to_str().unwrap(), 100, None);
-        let one_dir = dir.join("one");
-        let one = extract_one_json(zip.to_str().unwrap(), "docs/readme.txt", one_dir.to_str().unwrap(), None);
-        assert!(one.contains("\"ok\":true"), "{one}");
-        assert!(Arc::ptr_eq(&first, &tree_for(path, ArchiveKind::Zip, None).unwrap()));
-
-        let extra = dir.join("n.txt");
-        std::fs::write(&extra, b"new").unwrap();
-        let ops = serde_json::json!([
-            {"op": "add", "from": extra.to_string_lossy(), "to": "new.txt", "clash": "fail"}
-        ])
-        .to_string();
-        let changed = change_json(zip.to_str().unwrap(), &ops, None);
-        assert!(changed.contains("\"ok\":true"), "{changed}");
-        // 修改成功后旧树被清掉，下次重新读
-        let third = tree_for(path, ArchiveKind::Zip, None).unwrap();
-        assert!(!Arc::ptr_eq(&first, &third));
-        let listing: Value = serde_json::from_str(&entries_path_json(zip.to_str().unwrap(), 100, None)).unwrap();
-        let paths: Vec<&str> = listing["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|i| i["path"].as_str().unwrap())
-            .collect();
-        assert!(paths.contains(&"new.txt"), "{paths:?}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn cache_keeps_most_recent_trees_within_limit() {
-        let dir = temp_dir("cache-limit");
-        let paths: Vec<PathBuf> = (0..KEEP_TREES + 2)
-            .map(|i| many_files_zip(&dir, &format!("many-{i}.zip"), 3))
-            .collect();
-        for path in &paths {
-            let _ = tree_for(path, ArchiveKind::Zip, None).unwrap();
-        }
-        let cache = tree_cache().lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(cache.entries.len(), KEEP_TREES);
-        assert!(cache.entries.iter().any(|c| c.path == paths[paths.len() - 1]));
-        assert!(!cache.entries.iter().any(|c| c.path == paths[0]));
-        drop(cache);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn extracts_many_zip_files_with_workers() {
-        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = temp_dir("parallel");
-        let zip = many_files_zip(&dir, "many.zip", 72);
-        let dest = dir.join("out");
-        let started = extract_start(zip.to_str().unwrap(), dest.to_str().unwrap(), None);
-        assert!(started.contains("\"ok\":true"), "{started}");
-        let status = wait_extract_finished();
-        assert!(status["error"].is_null(), "{status}");
-        assert_eq!(status["files"], 72, "{status}");
-        for i in 0..72 {
-            let got = std::fs::read(dest.join(format!("d{}/f{i}.txt", i % 5))).unwrap();
-            assert_eq!(got, format!("content-{i}").as_bytes());
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+mod tests;

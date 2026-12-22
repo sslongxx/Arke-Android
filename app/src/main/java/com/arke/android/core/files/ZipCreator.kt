@@ -7,6 +7,7 @@ import com.arke.android.core.storage.StorageNode
 
 import java.io.BufferedOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -25,11 +26,32 @@ data class CompressOutcome(
     val bytes: Long,
 )
 
-/** 把选中的文件/文件夹压成 zip。纯 Kotlin 流式实现，可取消、可显示字节进度；失败或取消会删掉半成品。 */
+/**
+ * 把选中的文件/文件夹压成 zip。纯 Kotlin 流式实现，可取消、可显示字节进度；失败或取消会删掉半成品。
+ * 压缩策略与上游 Arke 对齐：预压缩格式直接存储，其余文件取开头 64 KB 试压，省不到 5% 也不压缩。
+ */
 object ZipCreator {
     private const val BUFFER_SIZE = 128 * 1024
+    private const val REPORT_BYTES = 512L * 1024L
 
     private data class Item(val node: StorageNode, val zipPath: String, val isDir: Boolean)
+
+    /** 每读够 [REPORT_BYTES] 汇报一次进度，避免每个缓冲都回调界面。 */
+    private class Progress(
+        private val total: Long,
+        private val onProgress: (done: Long, total: Long, current: String) -> Unit,
+    ) {
+        private var written = 0L
+        private var lastReport = 0L
+
+        fun advance(bytes: Int, name: String) {
+            written += bytes
+            if (written - lastReport >= REPORT_BYTES) {
+                lastReport = written
+                onProgress(written, total, name)
+            }
+        }
+    }
 
     suspend fun create(
         sources: List<Entry>,
@@ -52,68 +74,22 @@ object ZipCreator {
         val output = created.openOutput(false) ?: throw IOException("无法写入：$targetName")
         var files = 0
         var dirs = 0
-        var written = 0L
-        var lastReport = 0L
         try {
             ZipOutputStream(BufferedOutputStream(output, BUFFER_SIZE)).use { zip ->
                 val buffer = ByteArray(BUFFER_SIZE)
+                val sampleBuffer = ByteArray(ZipCompression.SAMPLE_BYTES)
+                val progress = Progress(totalBytes, onProgress)
                 for (item in items) {
                     coroutineContext.ensureActive()
                     val time = item.node.modifiedAt ?: System.currentTimeMillis()
                     if (item.isDir) {
-                        val entry = ZipEntry(item.zipPath.trimEnd('/') + "/")
-                        entry.time = time
-                        zip.putNextEntry(entry)
-                        zip.closeEntry()
+                        addDirectory(zip, item.zipPath, time)
                         dirs++
                         continue
                     }
                     val input = item.node.openInput() ?: throw IOException("无法读取：${item.node.name}")
                     input.use { stream ->
-                        // 先读开头一小段作为样本判断值不值得 deflate；样本随后直接写进条目，
-                        // 不解压、不重开文件（SAF 与网络位置只读一次）。
-                        val sample = ByteArray(ZipCompression.SAMPLE_BYTES)
-                        var sampleLen = 0
-                        while (sampleLen < sample.size) {
-                            coroutineContext.ensureActive()
-                            val read = stream.read(sample, sampleLen, sample.size - sampleLen)
-                            if (read < 0) break
-                            sampleLen += read
-                        }
-                        val deflate = sampleLen == 0 || (
-                            !ZipCompression.isPrecompressed(item.node.name) &&
-                                ZipCompression.worthDeflating(
-                                    if (sampleLen == sample.size) sample else sample.copyOf(sampleLen),
-                                )
-                            )
-                        val entry = ZipEntry(item.zipPath)
-                        entry.time = time
-                        zip.setLevel(if (deflate) Deflater.DEFAULT_COMPRESSION else Deflater.NO_COMPRESSION)
-                        try {
-                            zip.putNextEntry(entry)
-                            if (sampleLen > 0) {
-                                zip.write(sample, 0, sampleLen)
-                                written += sampleLen
-                                if (written - lastReport >= 512L * 1024L) {
-                                    lastReport = written
-                                    onProgress(written, totalBytes, item.node.name)
-                                }
-                            }
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val read = stream.read(buffer)
-                                if (read < 0) break
-                                zip.write(buffer, 0, read)
-                                written += read
-                                if (written - lastReport >= 512L * 1024L) {
-                                    lastReport = written
-                                    onProgress(written, totalBytes, item.node.name)
-                                }
-                            }
-                            zip.closeEntry()
-                        } finally {
-                            zip.setLevel(Deflater.DEFAULT_COMPRESSION)
-                        }
+                        writeFile(zip, item, time, stream, buffer, sampleBuffer, progress)
                     }
                     files++
                 }
@@ -133,6 +109,62 @@ object ZipCreator {
             runCatching { created.delete() }
             throw t
         }
+    }
+
+    private fun addDirectory(zip: ZipOutputStream, zipPath: String, time: Long) {
+        val entry = ZipEntry(zipPath.trimEnd('/') + "/")
+        entry.time = time
+        zip.putNextEntry(entry)
+        zip.closeEntry()
+    }
+
+    private suspend fun writeFile(
+        zip: ZipOutputStream,
+        item: Item,
+        time: Long,
+        stream: InputStream,
+        buffer: ByteArray,
+        sampleBuffer: ByteArray,
+        progress: Progress,
+    ) {
+        // 先读开头一小段作为样本判断值不值得 deflate；样本随后直接写进条目，
+        // 不解压、不重开文件（SAF 与网络位置只读一次）。
+        val sample = readSample(stream, sampleBuffer)
+        val deflate = sample.isEmpty() || (
+            !ZipCompression.isPrecompressed(item.node.name) && ZipCompression.worthDeflating(sample)
+            )
+        val entry = ZipEntry(item.zipPath)
+        entry.time = time
+        zip.setLevel(if (deflate) Deflater.DEFAULT_COMPRESSION else Deflater.NO_COMPRESSION)
+        try {
+            zip.putNextEntry(entry)
+            if (sample.isNotEmpty()) {
+                zip.write(sample)
+                progress.advance(sample.size, item.node.name)
+            }
+            while (true) {
+                coroutineContext.ensureActive()
+                val read = stream.read(buffer)
+                if (read < 0) break
+                zip.write(buffer, 0, read)
+                progress.advance(read, item.node.name)
+            }
+            zip.closeEntry()
+        } finally {
+            zip.setLevel(Deflater.DEFAULT_COMPRESSION)
+        }
+    }
+
+    /** 尽量读满 [buffer]；文件比样本短时返回截短的副本（不把剩余未读部分写进 zip）。 */
+    private suspend fun readSample(stream: InputStream, buffer: ByteArray): ByteArray {
+        var len = 0
+        while (len < buffer.size) {
+            coroutineContext.ensureActive()
+            val read = stream.read(buffer, len, buffer.size - len)
+            if (read < 0) break
+            len += read
+        }
+        return if (len == buffer.size) buffer else buffer.copyOf(len)
     }
 
     private suspend fun collect(

@@ -7,12 +7,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +62,6 @@ import com.arke.android.core.task.TaskOperations
 import com.arke.android.nativebridge.ArkeNative
 import com.arke.android.nativebridge.NativeArchiveListing
 import com.arke.android.nativebridge.NativeExtractOne
-import com.arke.android.ui.icons.ArkeNameIcon
 import com.arke.android.ui.theme.Arke
 import com.arke.android.ui.theme.ArkeDialog
 import com.arke.android.ui.theme.ArkePrimaryButton
@@ -820,69 +817,5 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
             onDismiss = { folderPicker = false },
             onPick = { dir -> startExtract(LocalNode(dir)) },
         )
-    }
-}
-
-@Composable
-private fun ArchiveChildRow(
-    child: ArchiveChild,
-    editable: Boolean,
-    menuExpanded: Boolean,
-    onClick: () -> Unit,
-    onMenuOpen: () -> Unit,
-    onMenuDismiss: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val context = LocalContext.current
-    val c = Arke.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp)
-            .clickable(onClick = onClick)
-            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            ArkeNameIcon(
-                name = child.name,
-                isDirectory = child.isDir,
-                size = 30.dp,
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = child.name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = c.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (!child.isDir) {
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = Formatter.formatShortFileSize(context, child.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.muted,
-            )
-        }
-        if (editable) {
-            Box {
-                IconButton(onClick = onMenuOpen, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arke_more),
-                        contentDescription = "更多操作",
-                        tint = c.muted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
-                    DropdownMenuItem(text = { Text("重命名") }, onClick = onRename)
-                    DropdownMenuItem(text = { Text("删除") }, onClick = onDelete)
-                }
-            }
-        }
     }
 }

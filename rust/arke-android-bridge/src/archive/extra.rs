@@ -16,6 +16,8 @@ use arke_core::archive::{self, ArchiveKind, ExtractProgress, ExtractSummary};
 use memmap2::MmapOptions;
 use rar_codec::EntryKind;
 
+use super::decode_legacy;
+
 pub struct ExtraError {
     pub message: String,
     pub code: &'static str,
@@ -50,6 +52,19 @@ pub struct Listing {
     pub encrypted: bool,
 }
 
+impl Default for Listing {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            files: 0,
+            dirs: 0,
+            size: 0,
+            complete: true,
+            encrypted: false,
+        }
+    }
+}
+
 pub fn is_extra(kind: ArchiveKind) -> bool {
     matches!(
         kind,
@@ -61,12 +76,9 @@ pub fn is_extra(kind: ArchiveKind) -> bool {
 /// read / write 调用，闪存上顺序写大块也更快。
 const COPY_BUF: usize = 256 * 1024;
 
-fn decode_legacy(raw: &[u8]) -> String {
-    String::from_utf8_lossy(raw).into_owned()
-}
-
-fn label(kind: ArchiveKind) -> &'static str {
-    kind.label()
+/// 读 tar 条目或解码文件头出错时的统一提示。
+fn corrupt(kind: ArchiveKind, err: impl std::fmt::Display) -> ExtraError {
+    ExtraError::new(format!("无法读取 {}：{err}", kind.label()), "corrupt")
 }
 
 // ───────────────────────── tar.xz / tar.bz2 / tar.zst ─────────────────────────
@@ -84,7 +96,10 @@ impl<R: Read> Read for CountingReader<R> {
     }
 }
 
-fn open_tar_decoder<R: Read + 'static>(kind: ArchiveKind, file: R) -> Result<Box<dyn Read>, ExtraError> {
+fn open_tar_decoder<R: Read + 'static>(
+    kind: ArchiveKind,
+    file: R,
+) -> Result<Box<dyn Read>, ExtraError> {
     match kind {
         ArchiveKind::TarXz => Ok(Box::new(lzma_rust2::XzReader::new(file, true))),
         ArchiveKind::TarBz2 => Ok(Box::new(bzip2::read::MultiBzDecoder::new(file))),
@@ -97,8 +112,12 @@ fn open_tar_decoder<R: Read + 'static>(kind: ArchiveKind, file: R) -> Result<Box
     }
 }
 
-fn open_tar(kind: ArchiveKind, path: &Path) -> Result<(Box<dyn Read>, Arc<AtomicU64>, u64), ExtraError> {
-    let file = File::open(path).map_err(|err| ExtraError::other(format!("无法打开压缩包：{err}")))?;
+/// 解压后的 tar 数据流、已读压缩字节计数、压缩包总字节数。
+type TarSource = (Box<dyn Read>, Arc<AtomicU64>, u64);
+
+fn open_tar(kind: ArchiveKind, path: &Path) -> Result<TarSource, ExtraError> {
+    let file =
+        File::open(path).map_err(|err| ExtraError::other(format!("无法打开压缩包：{err}")))?;
     let total = file.metadata().map(|m| m.len()).unwrap_or(0);
     // 压缩解码器逐小段向底层要数据，套一层缓冲区减少读系统调用。
     let file = BufReader::with_capacity(64 * 1024, file);
@@ -118,21 +137,10 @@ fn safe_tar_path(raw: &[u8]) -> Option<PathBuf> {
 fn tar_list(kind: ArchiveKind, path: &Path, max: usize) -> Result<Listing, ExtraError> {
     let (reader, _counter, _total) = open_tar(kind, path)?;
     let mut tar = tar::Archive::new(reader);
-    let entries = tar
-        .entries()
-        .map_err(|err| ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt"))?;
-    let mut listing = Listing {
-        items: Vec::new(),
-        files: 0,
-        dirs: 0,
-        size: 0,
-        complete: true,
-        encrypted: false,
-    };
+    let entries = tar.entries().map_err(|err| corrupt(kind, err))?;
+    let mut listing = Listing::default();
     for entry in entries {
-        let entry = entry.map_err(|err| {
-            ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt")
-        })?;
+        let entry = entry.map_err(|err| corrupt(kind, err))?;
         let raw = entry.path_bytes().into_owned();
         let Some(rel) = safe_tar_path(&raw) else {
             continue;
@@ -174,12 +182,11 @@ fn tar_extract(
     cancel: &AtomicBool,
     on_progress: &dyn Fn(ExtractProgress),
 ) -> Result<ExtractSummary, ExtraError> {
-    fs::create_dir_all(dest).map_err(|err| ExtraError::other(format!("无法创建解压目录：{err}")))?;
+    fs::create_dir_all(dest)
+        .map_err(|err| ExtraError::other(format!("无法创建解压目录：{err}")))?;
     let (reader, counter, total) = open_tar(kind, path)?;
     let mut tar = tar::Archive::new(reader);
-    let entries = tar
-        .entries()
-        .map_err(|err| ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt"))?;
+    let entries = tar.entries().map_err(|err| corrupt(kind, err))?;
     let mut summary = ExtractSummary::default();
     let mut buf = vec![0u8; COPY_BUF];
     for entry in entries {
@@ -187,9 +194,7 @@ fn tar_extract(
             summary.cancelled = true;
             break;
         }
-        let mut entry = entry.map_err(|err| {
-            ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt")
-        })?;
+        let mut entry = entry.map_err(|err| corrupt(kind, err))?;
         let raw = entry.path_bytes().into_owned();
         let Some(rel) = safe_tar_path(&raw) else {
             summary.skipped_unsafe += 1;
@@ -217,7 +222,11 @@ fn tar_extract(
         {
             return Err(ExtraError::other(format!("无法写入：{err}")));
         }
-        let mut out = match OpenOptions::new().write(true).create_new(true).open(&target) {
+        let mut out = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
             Ok(file) => file,
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
                 summary.skipped_existing += 1;
@@ -236,7 +245,10 @@ fn tar_extract(
                 Ok(n) => n,
                 Err(err) => {
                     let _ = fs::remove_file(&target);
-                    return Err(ExtraError::new(format!("解压失败，压缩包可能已损坏：{err}"), "corrupt"));
+                    return Err(ExtraError::new(
+                        format!("解压失败，压缩包可能已损坏：{err}"),
+                        "corrupt",
+                    ));
                 }
             };
             if let Err(err) = out.write_all(&buf[..read]) {
@@ -273,14 +285,10 @@ fn tar_extract_one(
 ) -> Result<PathBuf, ExtraError> {
     let (reader, _counter, _total) = open_tar(kind, path)?;
     let mut tar = tar::Archive::new(reader);
-    let entries = tar
-        .entries()
-        .map_err(|err| ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt"))?;
+    let entries = tar.entries().map_err(|err| corrupt(kind, err))?;
     let wanted = entry_path.trim_matches('/');
     for entry in entries {
-        let mut entry = entry.map_err(|err| {
-            ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt")
-        })?;
+        let mut entry = entry.map_err(|err| corrupt(kind, err))?;
         let raw = entry.path_bytes().into_owned();
         let Some(rel) = safe_tar_path(&raw) else {
             continue;
@@ -306,9 +314,9 @@ fn tar_extract_one(
             .map_err(|err| ExtraError::other(format!("无法写入缓存文件：{err}")))?;
         let mut buf = vec![0u8; COPY_BUF];
         loop {
-            let read = entry
-                .read(&mut buf)
-                .map_err(|err| ExtraError::new(format!("解压失败，压缩包可能已损坏：{err}"), "corrupt"))?;
+            let read = entry.read(&mut buf).map_err(|err| {
+                ExtraError::new(format!("解压失败，压缩包可能已损坏：{err}"), "corrupt")
+            })?;
             if read == 0 {
                 break;
             }
@@ -319,7 +327,9 @@ fn tar_extract_one(
             .map_err(|err| ExtraError::other(format!("无法写入缓存文件：{err}")))?;
         return Ok(target);
     }
-    Err(ExtraError::other("压缩包里找不到这个文件（可能列表未读全）"))
+    Err(ExtraError::other(
+        "压缩包里找不到这个文件（可能列表未读全）",
+    ))
 }
 
 // ───────────────────────── RAR（rar-codec） ─────────────────────────
@@ -330,11 +340,18 @@ fn map_rar_error(err: rar_codec::Error) -> ExtraError {
         E::BadMagic => ExtraError::new("不是有效的 RAR 压缩包", "format"),
         E::Truncated => ExtraError::new("RAR 压缩包不完整或被截断", "corrupt"),
         E::Malformed(what) => ExtraError::new(format!("RAR 结构损坏：{what}"), "corrupt"),
-        E::BadCrc(what) => ExtraError::new(format!("RAR 数据校验失败（{what}），压缩包可能已损坏"), "corrupt"),
-        E::Unsupported(what) if what.contains("encrypt") => {
-            ExtraError::new("加密的 RAR 暂不支持（内置解码器未含 RAR 加密）", "unsupported")
-        }
-        E::Unsupported(what) => ExtraError::new(format!("这个 RAR 使用了暂不支持的特性：{what}"), "unsupported"),
+        E::BadCrc(what) => ExtraError::new(
+            format!("RAR 数据校验失败（{what}），压缩包可能已损坏"),
+            "corrupt",
+        ),
+        E::Unsupported(what) if what.contains("encrypt") => ExtraError::new(
+            "加密的 RAR 暂不支持（内置解码器未含 RAR 加密）",
+            "unsupported",
+        ),
+        E::Unsupported(what) => ExtraError::new(
+            format!("这个 RAR 使用了暂不支持的特性：{what}"),
+            "unsupported",
+        ),
     }
 }
 
@@ -429,14 +446,7 @@ fn rar_rel_path(name: &str) -> Option<(PathBuf, String)> {
 
 fn rar_list(path: &Path, max: usize) -> Result<Listing, ExtraError> {
     with_rar(path, |archive| {
-        let mut listing = Listing {
-            items: Vec::new(),
-            files: 0,
-            dirs: 0,
-            size: 0,
-            complete: true,
-            encrypted: false,
-        };
+        let mut listing = Listing::default();
         for entry in archive.entries() {
             if !matches!(entry.kind, EntryKind::File | EntryKind::Directory) {
                 continue;
@@ -478,7 +488,8 @@ fn rar_extract(
     cancel: &AtomicBool,
     on_progress: &dyn Fn(ExtractProgress),
 ) -> Result<ExtractSummary, ExtraError> {
-    fs::create_dir_all(dest).map_err(|err| ExtraError::other(format!("无法创建解压目录：{err}")))?;
+    fs::create_dir_all(dest)
+        .map_err(|err| ExtraError::other(format!("无法创建解压目录：{err}")))?;
     with_rar(path, |archive| {
         let entries = archive.entries();
         if entries
@@ -509,7 +520,11 @@ fn rar_extract(
                     }
                 }
                 EntryKind::File => {
-                    let size = if entry.size_unknown { 0 } else { entry.unpacked_size };
+                    let size = if entry.size_unknown {
+                        0
+                    } else {
+                        entry.unpacked_size
+                    };
                     total = total.saturating_add(size);
                     if let Some((rel, _)) = rar_rel_path(&entry.name) {
                         targets.push(Some(dest.join(rel)));
@@ -590,20 +605,14 @@ fn rar_extract(
             return Err(err);
         }
         stream_result.map_err(map_rar_error)?;
-        if cancelled {
-            summary.cancelled = true;
-        } else if cancel.load(Ordering::Relaxed) {
+        if cancelled || cancel.load(Ordering::Relaxed) {
             summary.cancelled = true;
         }
         Ok(summary)
     })
 }
 
-fn rar_extract_one(
-    path: &Path,
-    entry_path: &str,
-    dest_dir: &Path,
-) -> Result<PathBuf, ExtraError> {
+fn rar_extract_one(path: &Path, entry_path: &str, dest_dir: &Path) -> Result<PathBuf, ExtraError> {
     with_rar(path, |archive| {
         let wanted = entry_path.trim_matches('/');
         let mut found: Option<usize> = None;
@@ -623,14 +632,19 @@ fn rar_extract_one(
             }
         }
         let Some(idx) = found else {
-            return Err(ExtraError::other("压缩包里找不到这个文件（可能列表未读全）"));
+            return Err(ExtraError::other(
+                "压缩包里找不到这个文件（可能列表未读全）",
+            ));
         };
         let entry = archive
             .entries()
             .get(idx)
             .ok_or_else(|| ExtraError::other("压缩包里找不到这个文件"))?;
         if entry.encrypted {
-            return Err(ExtraError::new("加密的 RAR 暂不支持取出文件", "unsupported"));
+            return Err(ExtraError::new(
+                "加密的 RAR 暂不支持取出文件",
+                "unsupported",
+            ));
         }
         let data = archive.extract_index_taking(idx).map_err(map_rar_error)?;
         fs::create_dir_all(dest_dir)

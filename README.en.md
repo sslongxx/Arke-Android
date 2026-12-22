@@ -9,7 +9,7 @@
 
 Arke Android is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.13.0** (versionCode 25)
+- Current version: **0.14.0** (versionCode 26)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/Arke-Android/releases)
@@ -64,8 +64,9 @@ This project is not affiliated with the upstream Arke project and is maintained 
 - Text, Markdown, configuration files, web pages, and common source code (`FileKind.TEXT`, covering more than 80 extensions plus extensionless files) can be edited directly.
 - Local files are saved through a temporary file in the same folder and then replaced; SAF files are overwritten through an output stream; network files are uploaded in full when the output stream is closed.
 - UTF-8, UTF-8 with BOM, UTF-16 LE / BE (with or without BOM), and GB18030 are detected automatically. The save encoding can be changed from the toolbar, and the BOM setting is preserved. Binary files are rejected.
-- The editor provides line numbers, a monospace font, syntax highlighting for comments, strings, numbers, and keywords, cursor position, a modified indicator, and an unsaved-changes prompt on exit.
-- Undo and redo are supported, along with literal find and replace. Continuous typing, backspace, and forward delete are merged within 800 ms, with up to 100 steps and 400,000 characters. Find supports case sensitivity, previous / next, replace current, and replace all.
+- The editor provides line numbers, a monospace font, syntax highlighting for comments, strings, numbers, and keywords, cursor position, a modified indicator, and an unsaved-changes prompt on exit. Word wrap can be toggled and the preference is persisted; when off, the editor wraps at logical lines and numbers those lines.
+- Undo and redo are supported, along with find and replace. Continuous typing, backspace, and forward delete are merged within 800 ms, with up to 100 steps and 400,000 characters. Find supports case sensitivity, literal or regular-expression matching (the `.*` toggle), previous / next, replace current, and replace all. Regular-expression replacement supports `$1` group references, and invalid patterns, bad group references, or matching timeouts are reported. Replace all runs in the background and checks whether the text changed.
+- Auto-indent carries the current line's indentation to a new line, adds one level after `{`, `(` or `[`, and moves an existing matching closing bracket to the next line. Brackets and quotes are paired: typing a closing bracket or quote skips over an existing pair, and typing an opener over a selection wraps it. Tab inserts one indentation level, and a multi-line selection is indented line by line.
 - Read-only files open in read-only mode: text can be selected and copied but not modified. Files larger than 4 MB are not opened in the editor. Syntax highlighting is disabled above 120,000 characters or 4,000 tokens, while editing remains available.
 
 ### Previews
@@ -90,7 +91,9 @@ This project is not affiliated with the upstream Arke project and is maintained 
 - Encrypted zip (ZipCrypto / AES) and 7z (including header encryption) prompt for a password when needed and allow retrying after a wrong password. Passwords are kept only for the current archive screen and are never written to disk. Encrypted RAR and the new RAR7 compression algorithms are not supported and produce a clear message.
 - Extraction creates a folder with the same name in the archive's directory by default. "Extract to…" opens an in-app folder picker for another local directory, where a folder with the same name is created. Extraction runs in the background with progress notifications and cancellation.
 - Inside zip archives, users can create folders, add files (multiple selection supported), rename, and delete entries. Edits rewrite the whole archive atomically: unchanged entries are copied byte for byte, the result is written to a temporary file, verified, and then swapped in. A failed or cancelled edit does not damage the original archive.
-- Browsing is capped at 20,000 entries and previews of archive entries at 128 MB. SAF archives up to 64 MB are copied to the cache and opened read-only; archives on network locations are also cached locally and opened read-only.
+- Performance follows upstream and is tuned for phones: zip extraction runs in parallel across available cores (thread safety is decided by `arke-core`). The directory tree of recently listed archives is kept in memory (3 archives, 300,000 entries total, keyed by path, size, and modification time, invalidated after in-place edits), so previewing or extracting another entry does not reread the archive. Extraction and single-entry reads use a 256 KB buffer, and reading compressed tar data adds a 64 KB buffer.
+- When creating a zip, already-compressed extensions are stored as-is; other files are sampled with the first 64 KB at the fastest level and stored instead of deflated when the saving is under 5%. The output buffer is 128 KB and progress is reported every 512 KB.
+- Browsing is capped at 20,000 entries and previews of archive entries at 128 MB. SAF archives up to 64 MB are streamed to a cache file with a 256 KB buffer and opened read-only without loading the whole archive into memory; archives on network locations are cached locally and opened read-only as well.
 - All decoders are implemented in pure Rust without external command-line tools or other apps.
 
 ### Network locations
@@ -198,8 +201,8 @@ The output replaces `app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so`
 ### Unit tests
 
 ```bash
-./gradlew :app:testDebugUnitTest     # 94 Kotlin tests
-cd rust && cargo test                # 33 Rust tests (no Android dependency)
+./gradlew :app:testDebugUnitTest     # 105 Kotlin tests
+cd rust && cargo test                # 36 Rust tests (no Android dependency)
 ```
 
 ### Installing on a device
@@ -219,7 +222,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.arke.android` |
-| Current version | 0.13.0 (versionCode 25) |
+| Current version | 0.14.0 (versionCode 26) |
 | Supported ABIs | arm64-v8a, x86_64 |
 
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.
@@ -244,8 +247,8 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 
 ### Text editing
 
-- Find and replace is literal only, without regular expressions, and does not highlight all matches.
-- Auto-indent, bracket matching, a word-wrap toggle, multi-tab editing, and hex editing are not available.
+- Find and replace does not highlight all matches. A regular-expression operation is aborted after 600 ms, and at most 2,000 matches are returned.
+- Multi-tab editing and hex editing are not available.
 - Undo / redo applies only within the current editor screen (up to 100 steps, 400,000 characters) and is cleared when the screen closes.
 - Files larger than 4 MB are not opened in the editor; highlighting is disabled above 120,000 characters or 4,000 tokens.
 - Legacy code pages such as Big5 and Shift-JIS are not supported and are rejected as unrecognized. Unsaved edits are not part of session restore and are lost if the process is reclaimed.
@@ -259,10 +262,11 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 
 ### Archives
 
-- Archive creation supports zip only, with a fixed default compression level and no encryption or volume creation. 7z and tar creation are not supported.
+- Archive creation supports zip only. It chooses between stored and the default DEFLATE level from the extension and a sample test, with no manual compression level, encryption, or volume creation. 7z and tar creation are not supported.
 - Encrypted RAR, new RAR7 compression algorithms, and some RAR4 VM filters are not supported.
 - In-place editing supports zip only and rewrites the whole archive, which doubles processing time and temporary space for large archives. 7z / tar / RAR editing, writing edited entries back into an archive, moving entries to arbitrary paths, incremental updates, and edit undo are not supported.
 - Searching inside archives, image thumbnails inside archives, and selective extraction are not available. Extraction skips existing files without prompting to overwrite or rename.
+- Streaming archives (tar variants and RAR) are listed only after the whole directory has been read; the list does not fill in as entries are read. For RAR single-entry extraction, the decoder first unpacks the entire entry into memory, so previewing a very large entry can use a lot of memory.
 - SAF archives larger than 64 MB cannot be browsed or extracted directly; archives on network locations cannot be extracted or edited directly.
 
 ### Tasks and system integration
@@ -281,10 +285,10 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 
 ## Roadmap
 
-Versions 0.10 through 0.13 delivered the Android foundation (task center, system integration, hot-plug, permission revocation, session restore, background indexing), text and code editing, archive improvements, and network locations. Future work follows the "complete functionality first, then refine" plan:
+Versions 0.10 through 0.14 delivered the Android foundation (task center, system integration, hot-plug, permission revocation, session restore, background indexing), text and code editing, archive improvements, network locations, editor depth, and archive performance alignment. Future work follows the "complete functionality first, then refine" plan:
 
-1. Editor depth and performance: regular-expression search, auto-indent, bracket matching, word-wrap toggle, multi-tab and hex editing, and large-folder performance.
-2. Archive improvements as needed: 7z / tar creation, encrypted and multi-volume creation, incremental zip updates, encrypted RAR, in-archive search, thumbnails, and selective extraction.
+1. Further editor work: multi-tab and hex editing, legacy code pages, very large files, and large-folder performance.
+2. Archive improvements as needed: streaming directory listings, 7z / tar creation, encrypted and multi-volume creation, incremental zip updates, encrypted RAR, in-archive search, thumbnails, and selective extraction.
 3. Network location details: SMB, SFTP key login, transfer progress and cancellation, resuming, and cache cleanup.
 4. Other refinements: EPUB body text, legacy Office, RAW thumbnails, SAF indexing, localizations, and an in-app license screen.
 
