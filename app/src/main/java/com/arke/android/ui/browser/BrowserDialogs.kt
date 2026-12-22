@@ -186,13 +186,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.15.2（毛坯 · 界面与平板适配）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.16.0（手感与工具栏自定义）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.16.0：双栏每栏左上角自带返回键，双栏时顶栏收为 40dp 只留工具栏；顶栏工具栏可在设置里勾选（最多 4 个，默认搜索 / 书签 / 存储位置 / 刷新，「更多」始终保留）；双栏下点击空白、栏头或滑动列表即可激活该栏；多选支持在条目上左滑，从上一个选中项范围多选到此处（列表 / 网格 / 照片视图），长按仍进入选择。\n" +
                 "0.15.2：压缩顶部区域——顶栏改为 48dp 紧凑布局（左侧「上一级」箭头、中间名称与路径两行小字），标签条与双栏标题条同步收紧。\n" +
                 "0.15.1：修复标签页条被撑满整屏导致看不到文件的问题；并回退部分界面精简——恢复顶栏「回到存储位置 / 刷新」与菜单里的新建标签页、添加书签、双栏模式、关闭标签页、显示隐藏文件，平板默认双栏改为默认关闭。\n" +
                 "0.15.0：界面与平板适配——界面字号四档（小 85% / 标准 100% / 大 115% / 特大 130%，只缩放文字）、列表密度三档（紧凑 / 标准 / 舒适）、缩略图开关与默认视图；设置页重组为外观 / 浏览 / 工具 / 关于，宽屏（≥720dp）改为左侧导航 + 右侧内容；平板默认双栏；「更多」菜单瘦身，顶栏精简为搜索 / 书签与最近 / 更多，显示隐藏文件、索引重建、授权文件夹、网络位置管理与关于 / 更新说明移入设置；空状态与标签条、选择栏适配大字号。\n" +

@@ -3,6 +3,21 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.16.0] — 2026-12-22
+
+「操作手感」：补上双栏每栏导航、工具栏自定义、栏激活与滑动范围多选，并对照原版 Arke 梳理桌面与手机差异。
+
+### 新增 / 变更
+- **双栏每栏返回键**（`ui/browser/BrowserChrome.kt`、`ui/browser/BrowserScreen.kt`）：双栏时每栏头部左上角显示该栏自己的返回键（多选时变为退出多选），顶栏不再显示双栏的返回 / 关闭键，标题也不再重复，双栏顶栏收为 40dp 只留工具栏；单栏保留顶栏左侧返回（图标统一为向左箭头）。
+- **工具栏自定义**（`core/prefs/AppSettings.kt`、`ui/settings/SettingsSections.kt`、`ui/browser/BrowserScreen.kt`）：新增 `ToolbarAction` 与 `toolbar_actions` 设置项；设置 → 浏览 → 顶栏工具栏可勾选最多 4 个按钮，默认搜索 / 书签与最近 / 存储位置 / 刷新，可选新建文件夹、跳转路径、双栏模式、隐藏文件、排序、任务、回收站、设置；「更多」始终保留，菜单项不变。`ArkeTheme` 通过 `Arke.toolbarActions` 下发。
+- **双栏点击 / 滑动激活**（`ui/browser/PaneHost.kt`）：在 Initial pass 观察触摸，非活动栏点击空白、点条目、点栏头或滑动列表都会切换到该栏，不消费事件、不影响滚动与点击。
+- **多选左滑范围选择**（`ui/browser/BrowserSelection.kt`、`BrowserViewModel.kt`、`EntryViews.kt`）：`PaneUiState` 记录 `selectionAnchorKey`；长按 / 单击更新锚点，选择状态下在条目上向左滑动（阈值 24dp）把锚点到当前条目之间全部选中，锚点随之前移，可连续扩展；列表、网格、照片三种视图均支持。
+- **原版对照分析**（`docs/ui-parity.md`）：梳理原版 Arke 的顶部工具栏、竖排侧边栏、每窗格路径栏、布局编辑器、右键与拖拽等，区分设备差异与移植缺口，并列出剩余桌面专属能力。
+- 版本号 `0.16.0`（versionCode 30）。
+
+### 测试
+- 新增 `BrowserSelectionTest`（范围选择前向 / 后向 / 缺失锚点 / 缺失目标）与 `ToolbarAction.parse` 默认值、空值、去重与上限单测。
+
 ## [0.15.2] — 2026-12-22
 
 「顶部收紧」：按 MT 的参考图压低顶部占用，并把「上一级」明确放到左上角。

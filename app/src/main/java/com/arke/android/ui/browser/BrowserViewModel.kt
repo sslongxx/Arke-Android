@@ -465,13 +465,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val key = entry.node.key
         val rt = pane(paneId)
         rt.state.update { s ->
-            s.copy(selectedKeys = if (key in s.selectedKeys) s.selectedKeys - key else s.selectedKeys + key)
+            s.copy(
+                selectedKeys = if (key in s.selectedKeys) s.selectedKeys - key else s.selectedKeys + key,
+                selectionAnchorKey = key,
+            )
         }
         saveSession()
     }
 
     fun clearSelection(paneId: Int = activePaneId()) {
-        pane(paneId).state.update { it.copy(selectedKeys = emptySet()) }
+        pane(paneId).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
         saveSession()
     }
 
@@ -483,6 +486,32 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     .filter { !it.requiresAllFilesAccess }
                     .map { it.node.key }
                     .toSet(),
+                selectionAnchorKey = null,
+            )
+        }
+        saveSession()
+    }
+
+    /**
+     * 选择状态下的左滑范围选择：从锚点（上一次选中/滑到的项）到 [targetKey] 之间全部选中，
+     * 并把锚点移到 [targetKey]，方便继续滑动连续扩展。
+     */
+    fun selectRange(paneId: Int, targetKey: String) {
+        val rt = pane(paneId)
+        val snapshot = rt.state.value
+        if (snapshot.selectedKeys.isEmpty()) return
+        val keys = snapshot.visibleEntries.map { it.node.key }
+        val picked = rangeSelectKeys(keys, snapshot.selectionAnchorKey, targetKey)
+        if (picked.isEmpty()) return
+        val allowed = snapshot.visibleEntries
+            .filter { !it.requiresAllFilesAccess && it.node.key in picked }
+            .map { it.node.key }
+            .toSet()
+        if (allowed.isEmpty()) return
+        rt.state.update {
+            it.copy(
+                selectedKeys = it.selectedKeys + allowed,
+                selectionAnchorKey = targetKey,
             )
         }
         saveSession()
@@ -512,6 +541,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 error = null,
                 canGoUp = rt.backStack.size > 1,
                 selectedKeys = emptySet(),
+                selectionAnchorKey = null,
                 viewMode = viewMode,
                 sortOrder = sortOrder,
             )

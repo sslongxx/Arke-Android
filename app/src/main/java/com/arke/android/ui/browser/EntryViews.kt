@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +38,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -90,9 +93,11 @@ internal fun EntryList(
     modifier: Modifier = Modifier,
     highlightQuery: String? = null,
     active: Boolean = true,
+    onRangeSelect: (Entry) -> Unit = {},
 ) {
     val tokens = remember(highlightQuery) { highlightQuery?.let { highlightTokens(it) }.orEmpty() }
     val metrics = Arke.listDensity.metrics()
+    val selectionActive = selectedKeys.isNotEmpty()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
@@ -104,6 +109,8 @@ internal fun EntryList(
                 active = active,
                 highlightTokens = tokens,
                 metrics = metrics,
+                selectionActive = selectionActive,
+                onSwipeSelect = { onRangeSelect(entry) },
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
             )
@@ -119,6 +126,8 @@ private fun EntryRow(
     active: Boolean,
     highlightTokens: List<String>,
     metrics: ListMetrics,
+    selectionActive: Boolean,
+    onSwipeSelect: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -134,6 +143,7 @@ private fun EntryRow(
             .padding(horizontal = 6.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) c.listSelection(active) else Color.Transparent)
+            .leftSwipeSelect(enabled = selectionActive, onSwipe = onSwipeSelect)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = metrics.rowPadH, vertical = metrics.rowPadV),
         verticalAlignment = Alignment.CenterVertically,
@@ -198,8 +208,10 @@ internal fun EntryGrid(
     onClick: (Entry) -> Unit,
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
+    onRangeSelect: (Entry) -> Unit = {},
 ) {
     val metrics = Arke.listDensity.metrics()
+    val selectionActive = selectedKeys.isNotEmpty()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = metrics.gridMinCell),
         modifier = modifier.fillMaxSize(),
@@ -212,6 +224,8 @@ internal fun EntryGrid(
                 entry = entry,
                 selected = entry.node.key in selectedKeys,
                 active = active,
+                selectionActive = selectionActive,
+                onSwipeSelect = { onRangeSelect(entry) },
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
             )
@@ -257,9 +271,11 @@ internal fun PhotoGrid(
     onClick: (Entry) -> Unit,
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
+    onRangeSelect: (Entry) -> Unit = {},
 ) {
     val c = Arke.colors
     val sections = remember(entries) { photoSections(entries) }
+    val selectionActive = selectedKeys.isNotEmpty()
     LazyVerticalStaggeredGrid(
         // 手机竖屏仍是 2 列；横屏 / 折叠屏展开 / 平板按宽度自动加列
         columns = StaggeredGridCells.Adaptive(minSize = 150.dp),
@@ -307,6 +323,8 @@ internal fun PhotoGrid(
                     entry = entry,
                     selected = entry.node.key in selectedKeys,
                     active = active,
+                    selectionActive = selectionActive,
+                    onSwipeSelect = { onRangeSelect(entry) },
                     onClick = { onClick(entry) },
                     onLongClick = { onLongClick(entry) },
                     tileAspect = ratio,
@@ -326,6 +344,8 @@ private fun GridTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionActive: Boolean = false,
+    onSwipeSelect: () -> Unit = {},
     tileAspect: Float? = null,
     fit: Boolean = false,
 ) {
@@ -337,6 +357,7 @@ private fun GridTile(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) c.listSelection(active) else Color.Transparent)
+            .leftSwipeSelect(enabled = selectionActive, onSwipe = onSwipeSelect)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(4.dp),
     ) {
@@ -445,5 +466,40 @@ internal fun entrySubtitle(entry: Entry): String? {
             }
         }
         parts.joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
+}
+
+/**
+ * 选择状态下在某项上向左滑动：触发范围多选（从上一个选中的项到当前项）。
+ * 只在水平拖动超过阈值后触发一次，不影响纵向滚动；非选择状态不挂手势。
+ */
+@Composable
+private fun Modifier.leftSwipeSelect(enabled: Boolean, onSwipe: () -> Unit): Modifier {
+    val swipe by rememberUpdatedState(onSwipe)
+    if (!enabled) return this
+    return pointerInput(Unit) {
+        var total = 0f
+        var fired = false
+        detectHorizontalDragGestures(
+            onDragStart = {
+                total = 0f
+                fired = false
+            },
+            onDragEnd = {
+                total = 0f
+                fired = false
+            },
+            onDragCancel = {
+                total = 0f
+                fired = false
+            },
+        ) { change, dragAmount ->
+            change.consume()
+            total += dragAmount
+            if (!fired && total < -24.dp.toPx()) {
+                fired = true
+                swipe()
+            }
+        }
     }
 }

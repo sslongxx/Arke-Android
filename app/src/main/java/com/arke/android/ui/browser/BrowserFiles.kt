@@ -43,7 +43,7 @@ internal fun BrowserViewModel.rename(entry: Entry, rawName: String) {
     }
     launchBusy("正在重命名") {
         val after = repo.rename(entry, rawName)
-        pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
+        pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
         if (after.name == entry.name) {
             "名称没有变化"
         } else {
@@ -65,7 +65,7 @@ internal fun BrowserViewModel.batchRename(plan: RenamePlan) {
     }
     launchBusy("正在批量重命名") {
         val outcome = repo.batchRename(plan.previews)
-        pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
+        pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
         buildString {
             append("已重命名 ${outcome.renamed} 项")
             if (outcome.failed.isNotEmpty()) {
@@ -216,7 +216,7 @@ internal fun BrowserViewModel.markClipboard(move: Boolean) {
             },
         )
     }
-    pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet()) }
+    pane(activePaneId()).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
 }
 
 internal fun BrowserViewModel.clearClipboard() {
@@ -293,7 +293,7 @@ internal fun BrowserViewModel.onTaskFinished(event: TaskFinished) {
     }
     val clearPane = event.clearSelectionPaneId
     if (clearPane != null && panes.containsKey(clearPane)) {
-        pane(clearPane).state.update { it.copy(selectedKeys = emptySet()) }
+        pane(clearPane).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
     }
     // 只有本次任务本身留下撤销凭据时才显示「撤销」，避免拿旧操作的撤销去配新消息
     _state.update { it.copy(message = event.message, canUndo = event.undo != null && lastUndo != null) }

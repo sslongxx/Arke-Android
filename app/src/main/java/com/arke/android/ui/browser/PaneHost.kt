@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -113,7 +117,9 @@ internal fun PaneHost(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            // 双栏时点击空白处或在栏内滑动，都把活动栏切到这一栏（不消费事件，不影响列表滚动）。
+            .activateOnTouch(enabled = dualPane && !active) { viewModel.selectPane(paneId) },
         shape = RoundedCornerShape(12.dp),
         color = if (dualPane && active) c.activePaper else c.paper,
         border = BorderStroke(1.dp, c.line),
@@ -124,6 +130,14 @@ internal fun PaneHost(
                     state = ps,
                     active = active,
                     onActivate = { viewModel.selectPane(paneId) },
+                    onBack = {
+                        viewModel.selectPane(paneId)
+                        viewModel.goUp(paneId)
+                    },
+                    onClearSelection = {
+                        viewModel.selectPane(paneId)
+                        viewModel.clearSelection(paneId)
+                    },
                     onJump = {
                         viewModel.selectPane(paneId)
                         onRequestJump(paneId)
@@ -190,6 +204,7 @@ internal fun PaneHost(
                                 modifier = Modifier.weight(1f),
                                 onClick = ::handleClick,
                                 onLongClick = onEntryLongClick,
+                                onRangeSelect = { viewModel.selectRange(paneId, it.node.key) },
                             )
 
                             ViewMode.GRID -> EntryGrid(
@@ -199,6 +214,7 @@ internal fun PaneHost(
                                 modifier = Modifier.weight(1f),
                                 onClick = ::handleClick,
                                 onLongClick = onEntryLongClick,
+                                onRangeSelect = { viewModel.selectRange(paneId, it.node.key) },
                             )
 
                             ViewMode.PHOTO -> PhotoGrid(
@@ -208,6 +224,7 @@ internal fun PaneHost(
                                 modifier = Modifier.weight(1f),
                                 onClick = ::handleClick,
                                 onLongClick = onEntryLongClick,
+                                onRangeSelect = { viewModel.selectRange(paneId, it.node.key) },
                             )
                         }
                     }
@@ -289,6 +306,46 @@ private fun GlobalSearchCard(state: BrowserUiState, onClick: () -> Unit) {
                 tint = c.subtle,
                 modifier = Modifier.size(16.dp),
             )
+        }
+    }
+}
+
+/**
+ * 在 Initial pass 观察触摸：非活动栏被按下后滑动（拖动列表）或空白点击抬起时激活该栏。
+ * 只观察不消费，不干扰子项的点击、长按与列表滚动。
+ */
+private fun Modifier.activateOnTouch(enabled: Boolean, onActivate: () -> Unit): Modifier {
+    if (!enabled) return this
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            var downPosition: Offset? = null
+            var activated = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                when (event.type) {
+                    PointerEventType.Press -> {
+                        downPosition = event.changes.firstOrNull()?.position
+                        activated = false
+                    }
+
+                    PointerEventType.Move -> {
+                        val change = event.changes.firstOrNull() ?: continue
+                        val down = downPosition ?: continue
+                        if (!activated && (change.position - down).getDistance() > viewConfiguration.touchSlop) {
+                            activated = true
+                            onActivate()
+                        }
+                    }
+
+                    PointerEventType.Release -> {
+                        if (!activated) onActivate()
+                        downPosition = null
+                        activated = false
+                    }
+
+                    else -> Unit
+                }
+            }
         }
     }
 }

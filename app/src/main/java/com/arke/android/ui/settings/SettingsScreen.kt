@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.arke.android.R
 import com.arke.android.core.prefs.ListDensity
 import com.arke.android.core.prefs.PdfReaderChoice
+import com.arke.android.core.prefs.ToolbarAction
 import com.arke.android.core.prefs.UiScale
 import com.arke.android.core.prefs.ViewMode
 import com.arke.android.ui.theme.Arke
@@ -72,6 +73,7 @@ fun SettingsScreen(
     onShowHiddenChange: (Boolean) -> Unit,
     onShowThumbnailsChange: (Boolean) -> Unit,
     onTabletAutoDualChange: (Boolean) -> Unit,
+    onToolbarActionsChange: (List<ToolbarAction>) -> Unit,
     onPdfReaderChange: (PdfReaderChoice) -> Unit,
     onRebuildIndex: () -> Unit,
     onOpenTree: () -> Unit,
@@ -184,6 +186,7 @@ fun SettingsScreen(
                             onShowHiddenChange = onShowHiddenChange,
                             onShowThumbnailsChange = onShowThumbnailsChange,
                             onTabletAutoDualChange = onTabletAutoDualChange,
+                            onToolbarActionsChange = onToolbarActionsChange,
                             onPdfReaderChange = onPdfReaderChange,
                             onRebuildIndex = onRebuildIndex,
                             onOpenTree = onOpenTree,
@@ -243,6 +246,7 @@ fun SettingsScreen(
                         onShowHiddenChange = onShowHiddenChange,
                         onShowThumbnailsChange = onShowThumbnailsChange,
                         onTabletAutoDualChange = onTabletAutoDualChange,
+                        onToolbarActionsChange = onToolbarActionsChange,
                         onPdfReaderChange = onPdfReaderChange,
                         onRebuildIndex = onRebuildIndex,
                         onOpenTree = onOpenTree,
@@ -273,6 +277,7 @@ private fun SettingsContent(
     onShowHiddenChange: (Boolean) -> Unit,
     onShowThumbnailsChange: (Boolean) -> Unit,
     onTabletAutoDualChange: (Boolean) -> Unit,
+    onToolbarActionsChange: (List<ToolbarAction>) -> Unit,
     onPdfReaderChange: (PdfReaderChoice) -> Unit,
     onRebuildIndex: () -> Unit,
     onOpenTree: () -> Unit,
@@ -303,6 +308,7 @@ private fun SettingsContent(
                 onShowHiddenChange = onShowHiddenChange,
                 onShowThumbnailsChange = onShowThumbnailsChange,
                 onTabletAutoDualChange = onTabletAutoDualChange,
+                onToolbarActionsChange = onToolbarActionsChange,
             )
         }
         if (only == null || only == SettingsTab.TOOLS) {

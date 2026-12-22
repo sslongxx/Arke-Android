@@ -48,6 +48,7 @@ internal fun BrowserViewModel.openSearch(paneId: Int = activePaneId()) {
             searchTruncated = false,
             searchFromSaf = false,
             selectedKeys = emptySet(),
+            selectionAnchorKey = null,
         )
     }
     if (global) pollIndexStatus()
@@ -85,7 +86,7 @@ internal fun BrowserViewModel.clearSearchHistory() {
 internal fun BrowserViewModel.setQuery(paneId: Int, text: String) {
     val rt = pane(paneId)
     val changed = text != rt.state.value.query
-    rt.state.update { it.copy(query = text, selectedKeys = if (changed) emptySet() else it.selectedKeys) }
+    rt.state.update { it.copy(query = text, selectedKeys = if (changed) emptySet() else it.selectedKeys, selectionAnchorKey = if (changed) null else it.selectionAnchorKey) }
     val s = rt.state.value
     if (s.query.isBlank()) {
         stopSearchJobs(rt)
@@ -207,6 +208,7 @@ internal fun BrowserViewModel.clearSearchState(paneId: Int) {
             searchTruncated = false,
             searchFromSaf = false,
             selectedKeys = emptySet(),
+            selectionAnchorKey = null,
         )
     }
 }

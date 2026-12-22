@@ -9,7 +9,7 @@
 
 Arke Android is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.15.2** (versionCode 29)
+- Current version: **0.16.0** (versionCode 30)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/Arke-Android/releases)
@@ -34,7 +34,8 @@ This project is not affiliated with the upstream Arke project and is maintained 
 
 - The Storage page lists internal storage, removable SD cards and USB drives, the app-specific directory, and saved network locations. Authorized SAF folders can be opened as well.
 - Local paths, SAF documents, and network locations share the `StorageNode` abstraction, so browsing, search, previews, and file operations use the same entry points.
-- Multiple tabs and a dual-pane layout. Narrow screens stack the panes vertically; screens 600dp wide or more place them side by side. Each pane navigates, searches, and selects independently, and entries can be copied or moved to the other pane. Tablets can enable "dual-pane by default" in Settings (off by default), and a manual toggle is remembered.
+- Multiple tabs and a dual-pane layout. Narrow screens stack the panes vertically; screens 600dp wide or more place them side by side. Each pane navigates, searches, and selects independently, and entries can be copied or moved to the other pane. In dual mode every pane header has its own back button at the top-left, and tapping empty space, the header, or scrolling a pane makes it the active pane. Tablets can enable "dual-pane by default" in Settings (off by default), and a manual toggle is remembered.
+- Selection supports long-press to start, tap to toggle, and swipe-to-range: while selecting, swiping left on an entry in list, grid, or photo view selects everything from the last selected entry to that entry.
 - List, grid, and photo views. The photo view groups items by month and keeps their original aspect ratio; list and grid views show thumbnails by default and can be turned off in Settings.
 - View mode and sort order are remembered per folder and inherited from the parent folder when not set.
 - Bookmarks, recent locations (up to 30), a hidden-files toggle, and path navigation. Path input accepts absolute paths, `内部存储/…`, volume names, relative paths, and `sftp://`, `https://`, `http://`, or `ftp://` URLs.
@@ -44,11 +45,11 @@ This project is not affiliated with the upstream Arke project and is maintained 
 
 ### Interface and settings
 
-- The top bar is a compact 48dp row: an up-one-level arrow at the top-left (a close button while selecting), the folder name and path as two small lines, and search, bookmarks and recents, back to storage, refresh, and the overflow button on the right. The tab strip and dual-pane header are tightened to match.
+- The top bar is a compact 48dp row: in single-pane mode a back arrow sits at the top-left (a close button while selecting), followed by the folder name and path as two small lines, with the toolbar and overflow button on the right. In dual-pane mode each pane header carries its own back button and title, and the top bar shrinks to a 40dp toolbar-only row. The tab strip and pane headers are tightened to match.
 - Colors, typography, corner radii, and icons follow upstream Arke: frame / paper / overlay layers, accent-tinted selection, colored file-type icons, and outline interface icons. Settings offers light / dark / follow-system themes and 10 accent colors.
 - Interface text has four sizes (small 85%, standard 100%, large 115%, extra large 130%) that scale text only, on top of the system font size. List density has three levels (compact / standard / comfortable) that adjust row height, icon size, and grid column width. Thumbnails in lists and grids can be turned off, and the default view can be list, grid, or photo.
-- The top bar keeps search, bookmarks and recents, back to storage, refresh, and the overflow button. The overflow menu holds new tab, new folder, path jump, back to storage, add bookmark, pin to home screen, refresh, dual-pane mode, close current tab, view, show hidden files, sort, plus tasks, trash, and settings.
-- Default view, thumbnails, dual-pane by default on tablets, full-disk index rebuild, SAF folder authorization, network-location management, and about / release notes live in Settings; hidden files can be toggled both in the menu and in Settings.
+- The top-bar toolbar is customizable: Settings → Browsing → top-bar toolbar lets you pick up to four buttons (defaults: search, bookmarks and recents, back to storage, refresh; optional: new folder, path jump, dual-pane mode, hidden files, sort, tasks, trash, settings). The overflow button always stays and its menu holds new tab, new folder, path jump, back to storage, add bookmark, pin to home screen, refresh, dual-pane mode, close current tab, view, show hidden files, sort, plus tasks, trash, and settings.
+- Default view, thumbnails, dual-pane by default on tablets, toolbar buttons, full-disk index rebuild, SAF folder authorization, network-location management, and about / release notes live in Settings; hidden files can be toggled both in the menu and in Settings.
 - On wide screens (720dp and up, such as tablets in landscape and unfolded foldables) Settings switches to left-hand section navigation (Appearance / Browsing / Tools / About) with content on the right; narrow screens keep a single scrolling column.
 
 ### Search and filtering
@@ -231,7 +232,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.arke.android` |
-| Current version | 0.15.2 (versionCode 29) |
+| Current version | 0.16.0 (versionCode 30) |
 | Supported ABIs | arm64-v8a, x86_64 |
 
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.

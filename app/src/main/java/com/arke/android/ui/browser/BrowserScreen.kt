@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.arke.android.R
+import com.arke.android.core.prefs.ToolbarAction
 import com.arke.android.core.storage.AllFilesAccess
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
@@ -252,8 +254,9 @@ fun BrowserScreen(
                     onClose = { viewModel.closeSearch(activePaneId) },
                 )
             } else {
-                // 紧凑顶栏（参照 MT 的高度）：左侧「上一级 / 退出多选」，中间名称 + 路径两行小字，
-                // 右侧搜索 / 书签 / 回到存储位置 / 刷新 / 更多；高度 48dp，比原来的 Material 顶栏矮一截。
+                // 紧凑顶栏（参照 MT 的高度）：单栏时左侧为「返回上一级 / 退出多选」，
+                // 中间名称 + 路径两行小字；双栏时每栏头部自带返回键与名称，顶栏只留右侧工具栏（高度再降 8dp）。
+                // 右侧工具栏按钮可在设置里勾选（默认搜索 / 书签 / 存储位置 / 刷新），「更多」始终保留。
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -263,36 +266,40 @@ fun BrowserScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = if (ui.dualMode) 40.dp else 48.dp)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        when {
-                            activeHasSelection -> IconButton(
-                                onClick = { viewModel.clearSelection(activePaneId) },
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arke_close),
-                                    contentDescription = "退出多选",
-                                    tint = c.ink,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                        if (!ui.dualMode) {
+                            when {
+                                activeHasSelection -> IconButton(
+                                    onClick = { viewModel.clearSelection(activePaneId) },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arke_close),
+                                        contentDescription = "退出多选",
+                                        tint = c.ink,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
 
-                            activeState.canGoUp -> IconButton(
-                                onClick = { viewModel.goUp(activePaneId) },
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arke_arrow_up),
-                                    contentDescription = "返回上一级目录",
-                                    tint = c.ink,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                                activeState.canGoUp -> IconButton(
+                                    onClick = { viewModel.goUp(activePaneId) },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arke_arrow_left),
+                                        contentDescription = "返回上一级目录",
+                                        tint = c.ink,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
 
-                            else -> Spacer(Modifier.width(8.dp))
+                                else -> Spacer(Modifier.width(8.dp))
+                            }
+                        } else if (activeHasSelection) {
+                            Spacer(Modifier.width(8.dp))
                         }
                         if (activeHasSelection) {
                             Text(
@@ -304,33 +311,6 @@ fun BrowserScreen(
                                     .weight(1f)
                                     .padding(start = 4.dp),
                             )
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        if (!activeState.isVolumesPlace) jumpPaneId = activePaneId
-                                    }
-                                    .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            ) {
-                                Text(
-                                    text = activeState.placeName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = activeState.placePath,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = c.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.MiddleEllipsis,
-                                )
-                            }
-                        }
-                        if (activeHasSelection) {
                             IconButton(
                                 onClick = { viewModel.selectAll(activePaneId) },
                                 modifier = Modifier.size(40.dp),
@@ -343,40 +323,48 @@ fun BrowserScreen(
                                 )
                             }
                         } else {
-                            IconButton(onClick = { viewModel.openSearch(activePaneId) }, modifier = Modifier.size(40.dp)) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arke_search),
-                                    contentDescription = "搜索",
-                                    tint = c.ink,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            IconButton(onClick = { showPlaces = true }, modifier = Modifier.size(40.dp)) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arke_pin),
-                                    contentDescription = "书签与最近",
-                                    tint = c.ink,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            if (!ui.dualMode && !activeState.isVolumesPlace) {
-                                IconButton(onClick = { viewModel.goHome(activePaneId) }, modifier = Modifier.size(40.dp)) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arke_drive),
-                                        contentDescription = "存储位置",
-                                        tint = c.ink,
-                                        modifier = Modifier.size(20.dp),
+                            if (!ui.dualMode) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            if (!activeState.isVolumesPlace) jumpPaneId = activePaneId
+                                        }
+                                        .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                ) {
+                                    Text(
+                                        text = activeState.placeName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = activeState.placePath,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.MiddleEllipsis,
                                     )
                                 }
+                            } else {
+                                Spacer(Modifier.weight(1f))
                             }
-                            IconButton(onClick = { viewModel.refreshActiveTab() }, modifier = Modifier.size(40.dp)) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arke_refresh),
-                                    contentDescription = "刷新",
-                                    tint = c.ink,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                            ToolbarActionButtons(
+                                actions = Arke.toolbarActions,
+                                ui = ui,
+                                activeState = activeState,
+                                activePaneId = activePaneId,
+                                viewModel = viewModel,
+                                onSearch = { viewModel.openSearch(activePaneId) },
+                                onPlaces = { showPlaces = true },
+                                onNewFolder = { showNewFolder = true },
+                                onJump = { jumpPaneId = activePaneId },
+                                onOpenTasks = onOpenTasks,
+                                onOpenTrash = onOpenTrash,
+                                onOpenSettings = onOpenSettings,
+                            )
                             BrowserOverflowMenu(
                                 expanded = menuOpen,
                                 onOpen = { menuOpen = true },
@@ -693,5 +681,105 @@ fun BrowserScreen(
             onDismiss = { jumpPaneId = null },
             onSubmit = { input -> viewModel.jumpToPath(paneId, input) },
         )
+    }
+}
+
+/** 某些工具栏动作在「存储位置」页没有意义（没有当前目录）。 */
+private fun toolbarActionAvailable(action: ToolbarAction, state: PaneUiState): Boolean = when (action) {
+    ToolbarAction.HOME, ToolbarAction.NEW_FOLDER, ToolbarAction.SORT -> !state.isVolumesPlace
+    else -> true
+}
+
+@Composable
+private fun ToolbarIcon(icon: Int, description: String, tint: Color) {
+    Icon(
+        painter = painterResource(icon),
+        contentDescription = description,
+        tint = tint,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+/** 顶栏右侧可自定义的工具栏按钮；顺序固定按枚举，未勾选的动作仍可在「更多」菜单里找到。 */
+@Composable
+private fun ToolbarActionButtons(
+    actions: List<ToolbarAction>,
+    ui: BrowserUiState,
+    activeState: PaneUiState,
+    activePaneId: Int,
+    viewModel: BrowserViewModel,
+    onSearch: () -> Unit,
+    onPlaces: () -> Unit,
+    onNewFolder: () -> Unit,
+    onJump: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val c = Arke.colors
+    val selected = actions.toSet()
+    ToolbarAction.entries.forEach { action ->
+        if (action !in selected || !toolbarActionAvailable(action, activeState)) return@forEach
+        when (action) {
+            ToolbarAction.SEARCH -> IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_search, action.label, c.ink)
+            }
+
+            ToolbarAction.PLACES -> IconButton(onClick = onPlaces, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_pin, action.label, c.ink)
+            }
+
+            ToolbarAction.HOME -> IconButton(onClick = { viewModel.goHome(activePaneId) }, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_drive, action.label, c.ink)
+            }
+
+            ToolbarAction.REFRESH -> IconButton(onClick = { viewModel.refreshActiveTab() }, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_refresh, action.label, c.ink)
+            }
+
+            ToolbarAction.NEW_FOLDER -> IconButton(onClick = onNewFolder, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_folder_plus, action.label, c.ink)
+            }
+
+            ToolbarAction.JUMP -> IconButton(onClick = onJump, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_copy_path, action.label, c.ink)
+            }
+
+            ToolbarAction.DUAL -> IconButton(
+                onClick = { viewModel.setDualMode(!ui.dualMode) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                ToolbarIcon(
+                    R.drawable.ic_arke_split,
+                    action.label,
+                    if (ui.dualMode) c.signal else c.ink,
+                )
+            }
+
+            ToolbarAction.HIDDEN -> IconButton(
+                onClick = { viewModel.toggleHidden() },
+                modifier = Modifier.size(40.dp),
+            ) {
+                ToolbarIcon(
+                    R.drawable.ic_arke_eye_off,
+                    action.label,
+                    if (ui.showHidden) c.signal else c.ink,
+                )
+            }
+
+            ToolbarAction.SORT -> SortToolbarMenuButton(viewModel = viewModel, activeState = activeState, activePaneId = activePaneId)
+
+            ToolbarAction.TASKS -> IconButton(onClick = onOpenTasks, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_clock, action.label, c.ink)
+            }
+
+            ToolbarAction.TRASH -> IconButton(onClick = onOpenTrash, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_trash, action.label, c.ink)
+            }
+
+            ToolbarAction.SETTINGS -> IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_settings, action.label, c.ink)
+            }
+        }
     }
 }

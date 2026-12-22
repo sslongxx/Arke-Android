@@ -11,6 +11,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -18,6 +22,61 @@ import com.arke.android.R
 import com.arke.android.core.files.SortColumn
 import com.arke.android.core.prefs.ViewMode
 import com.arke.android.ui.theme.Arke
+
+/** 工具栏上的独立排序按钮：点开与「更多」菜单里相同的排序选项。 */
+@Composable
+internal fun SortToolbarMenuButton(
+    viewModel: BrowserViewModel,
+    activeState: PaneUiState,
+    activePaneId: Int,
+) {
+    val c = Arke.colors
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(40.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_sort),
+                contentDescription = "排序",
+                tint = c.ink,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Text(
+                text = if (activeState.sortOrder.mixed) "排序（文件夹与文件一起）" else "排序（文件夹在前）",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.muted,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            SortColumn.entries.forEach { column ->
+                val active = activeState.sortOrder.column == column
+                DropdownMenuItem(
+                    text = { Text(column.label) },
+                    onClick = { viewModel.setSortColumn(activePaneId, column) },
+                    trailingIcon = {
+                        if (active) {
+                            Text(
+                                text = if (activeState.sortOrder.ascending) "↑" else "↓",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = c.signal,
+                            )
+                        }
+                    },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("文件夹与文件一起排序") },
+                onClick = { viewModel.toggleMixedSort(activePaneId) },
+                trailingIcon = {
+                    if (activeState.sortOrder.mixed) {
+                        Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
+                    }
+                },
+            )
+        }
+    }
+}
 
 /**
  * 顶栏右上角「更多」菜单：新建 / 跳转 / 书签 / 双栏 / 标签页 / 视图 / 隐藏文件 / 排序，

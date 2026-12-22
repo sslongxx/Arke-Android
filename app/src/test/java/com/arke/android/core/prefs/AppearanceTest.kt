@@ -22,4 +22,21 @@ class AppearanceTest {
         assertEquals(ListDensity.STANDARD, ListDensity.byId(null))
         assertEquals(ListDensity.STANDARD, ListDensity.byId("unknown"))
     }
+
+    @Test
+    fun toolbarActionsDefaultParseAndCap() {
+        assertEquals(
+            listOf(ToolbarAction.SEARCH, ToolbarAction.PLACES, ToolbarAction.HOME, ToolbarAction.REFRESH),
+            ToolbarAction.parse(null),
+        )
+        assertEquals(emptyList<ToolbarAction>(), ToolbarAction.parse(""))
+        assertEquals(
+            listOf(ToolbarAction.SORT, ToolbarAction.TASKS),
+            ToolbarAction.parse("unknown, sort ,tasks,sort"),
+        )
+        // 超过上限时截取前 4 个
+        val many = ToolbarAction.entries.joinToString(",") { it.id }
+        assertEquals(4, ToolbarAction.parse(many).size)
+        assertEquals("search,places", ToolbarAction.serialize(listOf(ToolbarAction.SEARCH, ToolbarAction.PLACES)))
+    }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arke.android.core.prefs.AppSettings
+import com.arke.android.core.prefs.ToolbarAction
 import com.arke.android.core.remote.RemoteConnection
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
@@ -67,6 +68,7 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
     var uiScale by remember { mutableStateOf(settings.uiScale) }
     var listDensity by remember { mutableStateOf(settings.listDensity) }
     var showThumbnails by remember { mutableStateOf(settings.showThumbnails) }
+    var toolbarActions by remember { mutableStateOf(settings.toolbarActions) }
     var tabletAutoDual by remember { mutableStateOf(settings.tabletAutoDual) }
     var defaultView by remember { mutableStateOf(viewModel.defaultViewMode()) }
     var pdfReader by remember { mutableStateOf(settings.pdfReader) }
@@ -150,6 +152,7 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
         uiScale = uiScale,
         listDensity = listDensity,
         showThumbnails = showThumbnails,
+        toolbarActions = toolbarActions,
     ) {
         val c = Arke.colors
         Box(
@@ -196,6 +199,7 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                             showHidden = ui.showHidden,
                             showThumbnails = showThumbnails,
                             tabletAutoDual = tabletAutoDual,
+                            toolbarActions = toolbarActions,
                             isTablet = isTablet,
                             pdfReader = pdfReader,
                             indexScanning = ui.indexScanning,
@@ -231,6 +235,11 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                             tabletAutoDual = next
                             settings.tabletAutoDual = next
                             if (isTablet) viewModel.setDualMode(next)
+                        },
+                        onToolbarActionsChange = { next: List<ToolbarAction> ->
+                            val limited = next.take(ToolbarAction.MAX_VISIBLE)
+                            toolbarActions = limited
+                            settings.toolbarActions = limited
                         },
                         onPdfReaderChange = { next ->
                             pdfReader = next

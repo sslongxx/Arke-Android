@@ -49,6 +49,43 @@ enum class ListDensity(val id: String, val label: String) {
     }
 }
 
+/**
+ * 顶栏右侧工具栏可放置的动作。原版 Arke 桌面端用布局编辑器拖动隐藏工具栏按钮，
+ * 手机端改为设置页勾选；未勾选的动作仍保留在「更多」菜单里，「更多」始终显示。
+ */
+enum class ToolbarAction(val id: String, val label: String, val description: String) {
+    SEARCH("search", "搜索", "搜索当前文件夹或全盘"),
+    PLACES("places", "书签与最近", "打开书签与最近位置面板"),
+    HOME("home", "存储位置", "回到存储位置首页"),
+    REFRESH("refresh", "刷新", "刷新当前标签页"),
+    NEW_FOLDER("new_folder", "新建文件夹", "在当前文件夹新建文件夹"),
+    JUMP("jump", "跳转路径", "输入路径直接跳转"),
+    DUAL("dual", "双栏模式", "切换单栏 / 双栏"),
+    HIDDEN("hidden", "隐藏文件", "切换隐藏文件显示"),
+    SORT("sort", "排序", "选择排序字段与方向"),
+    TASKS("tasks", "任务", "查看后台任务与进度"),
+    TRASH("trash", "回收站", "打开回收站"),
+    SETTINGS("settings", "设置", "打开应用设置"),
+    ;
+
+    companion object {
+        /** 顶栏最多放得下的动作数，再挤会压缩标题区域。 */
+        const val MAX_VISIBLE = 4
+        val defaultList: List<ToolbarAction> = listOf(SEARCH, PLACES, HOME, REFRESH)
+
+        /** 解析存储的 id 列表；null 表示从未设置，返回默认；空串表示用户清空。 */
+        fun parse(raw: String?): List<ToolbarAction> {
+            if (raw == null) return defaultList
+            val ids = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            return ids.mapNotNull { id -> entries.firstOrNull { it.id == id } }
+                .distinct()
+                .take(MAX_VISIBLE)
+        }
+
+        fun serialize(list: List<ToolbarAction>): String = list.take(MAX_VISIBLE).joinToString(",") { it.id }
+    }
+}
+
 /** 应用级设置，存在应用私有 SharedPreferences（arke_settings）。 */
 class AppSettings(context: Context) {
     private val sp = context.applicationContext
@@ -112,6 +149,13 @@ class AppSettings(context: Context) {
             sp.edit().putBoolean(KEY_TABLET_AUTO_DUAL, value).apply()
         }
 
+    /** 顶栏右侧显示的工具栏动作（最多 4 个，默认搜索 / 书签 / 存储位置 / 刷新）。 */
+    var toolbarActions: List<ToolbarAction>
+        get() = ToolbarAction.parse(sp.getString(KEY_TOOLBAR_ACTIONS, null))
+        set(value) {
+            sp.edit().putString(KEY_TOOLBAR_ACTIONS, ToolbarAction.serialize(value)).apply()
+        }
+
     /** 编辑器是否自动换行（默认关闭，与桌面编辑习惯一致）。 */
     var editorWrapLines: Boolean
         get() = sp.getBoolean(KEY_EDITOR_WRAP, false)
@@ -148,6 +192,7 @@ class AppSettings(context: Context) {
         private const val KEY_SHOW_HIDDEN = "show_hidden"
         private const val KEY_SHOW_THUMBNAILS = "show_thumbnails"
         private const val KEY_TABLET_AUTO_DUAL = "tablet_auto_dual"
+        private const val KEY_TOOLBAR_ACTIONS = "toolbar_actions"
         private const val KEY_EDITOR_WRAP = "editor_wrap_lines"
     }
 }

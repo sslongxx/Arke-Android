@@ -137,12 +137,17 @@ internal fun TabStrip(
     }
 }
 
-/** 双栏模式下每个栏顶部的标题条：点一下激活该栏，点右侧图标打开路径跳转。 */
+/**
+ * 双栏模式下每个栏顶部的标题条：左上角是该栏自己的返回键（多选时变为退出多选），
+ * 中间是名称与路径，右侧是路径跳转；点标题任意处激活该栏。
+ */
 @Composable
 internal fun PaneHeader(
     state: PaneUiState,
     active: Boolean,
     onActivate: () -> Unit,
+    onBack: () -> Unit,
+    onClearSelection: () -> Unit,
     onJump: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -152,16 +157,37 @@ internal fun PaneHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onActivate)
-                .padding(start = 12.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
+                .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            when {
+                state.selectedKeys.isNotEmpty() -> IconButton(onClick = onClearSelection, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_close),
+                        contentDescription = "退出多选",
+                        tint = c.ink,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+
+                state.canGoUp -> IconButton(onClick = onBack, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_arrow_left),
+                        contentDescription = "返回上一级目录",
+                        tint = if (active) c.ink else c.muted,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+
+                else -> Spacer(Modifier.width(30.dp))
+            }
             Box(
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
                     .background(if (active) c.signal else c.subtle),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = state.placeName,

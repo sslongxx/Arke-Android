@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.arke.android.R
 import com.arke.android.core.prefs.ListDensity
 import com.arke.android.core.prefs.PdfReaderChoice
+import com.arke.android.core.prefs.ToolbarAction
 import com.arke.android.core.prefs.UiScale
 import com.arke.android.core.prefs.ViewMode
 import com.arke.android.ui.theme.Arke
@@ -54,13 +55,14 @@ data class SettingsValues(
     val defaultView: ViewMode = ViewMode.LIST,
     val showHidden: Boolean = false,
     val showThumbnails: Boolean = true,
-    val tabletAutoDual: Boolean = true,
+    val tabletAutoDual: Boolean = false,
+    val toolbarActions: List<ToolbarAction> = ToolbarAction.defaultList,
     val isTablet: Boolean = false,
     val pdfReader: PdfReaderChoice = PdfReaderChoice.QINGYUE,
     val indexScanning: Boolean = false,
     val indexStatus: String = "",
     val remoteCount: Int = 0,
-    val versionName: String = "0.15.2",
+    val versionName: String = "0.16.0",
 )
 
 @Composable
@@ -260,6 +262,7 @@ internal fun BrowsingSection(
     onShowHiddenChange: (Boolean) -> Unit,
     onShowThumbnailsChange: (Boolean) -> Unit,
     onTabletAutoDualChange: (Boolean) -> Unit,
+    onToolbarActionsChange: (List<ToolbarAction>) -> Unit,
 ) {
     val c = Arke.colors
     ArkeCard(modifier = Modifier.fillMaxWidth()) {
@@ -316,6 +319,85 @@ internal fun BrowsingSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = c.subtle,
                 )
+            }
+        }
+    }
+
+    ToolbarSettingsCard(
+        selected = values.toolbarActions,
+        onChange = onToolbarActionsChange,
+    )
+}
+
+/** 顶栏工具栏自定义：像原版 Arke 的布局编辑器那样隐藏不用的按钮，但手机端以勾选代替拖拽。 */
+@Composable
+private fun ToolbarSettingsCard(
+    selected: List<ToolbarAction>,
+    onChange: (List<ToolbarAction>) -> Unit,
+) {
+    val c = Arke.colors
+    ArkeCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ArkeCardHeading("顶栏工具栏 · 已选 ${selected.size}/${ToolbarAction.MAX_VISIBLE}")
+            Text(
+                text = "选择显示在顶栏右侧的按钮，最多 ${ToolbarAction.MAX_VISIBLE} 个。未勾选的功能仍可在「更多」菜单里使用，「更多」始终保留。",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.subtle,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ToolbarAction.entries.chunked(2).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        row.forEach { action ->
+                            val on = action in selected
+                            val canToggle = on || selected.size < ToolbarAction.MAX_VISIBLE
+                            val shape = RoundedCornerShape(8.dp)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(shape)
+                                    .background(if (on) c.signalWash else Color.Transparent)
+                                    .border(1.dp, if (on) c.signal else c.line, shape)
+                                    .clickable(enabled = canToggle) {
+                                        onChange(
+                                            if (on) selected - action else selected + action,
+                                        )
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (on) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arke_check),
+                                        contentDescription = null,
+                                        tint = c.signal,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .border(1.dp, c.lineStrong, RoundedCornerShape(3.dp)),
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = action.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (canToggle) c.ink else c.disabled,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
     }

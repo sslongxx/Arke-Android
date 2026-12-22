@@ -43,6 +43,8 @@ data class PaneUiState(
     /** 当前文件夹的浏览方式：列表 / 网格 / 照片；每个文件夹单独记住。 */
     val viewMode: ViewMode = ViewMode.LIST,
     val selectedKeys: Set<String> = emptySet(),
+    /** 多选范围选择的锚点（上一次选中/滑选到的条目 key）；退出多选或刷新时清空。 */
+    val selectionAnchorKey: String? = null,
     // ── 搜索 / 筛选 ──
     val searchOpen: Boolean = false,
     val query: String = "",

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.arke.android.core.prefs.ListDensity
+import com.arke.android.core.prefs.ToolbarAction
 import com.arke.android.core.prefs.UiScale
 
 /** 主题模式：跟随系统 / 浅色 / 深色。 */
@@ -113,6 +114,8 @@ private val LocalArkeListDensity = staticCompositionLocalOf { ListDensity.STANDA
 
 private val LocalArkeShowThumbnails = staticCompositionLocalOf { true }
 
+private val LocalArkeToolbarActions = staticCompositionLocalOf { ToolbarAction.defaultList }
+
 object Arke {
     val colors: ArkeColors
         @Composable get() = LocalArkeColors.current
@@ -124,6 +127,10 @@ object Arke {
     /** 是否显示图片 / 视频 / PDF 缩略图。 */
     val showThumbnails: Boolean
         @Composable get() = LocalArkeShowThumbnails.current
+
+    /** 顶栏右侧显示的工具栏动作（用户可在设置里勾选）。 */
+    val toolbarActions: List<ToolbarAction>
+        @Composable get() = LocalArkeToolbarActions.current
 }
 
 fun buildArkeColors(dark: Boolean, accent: ArkeAccent = ArkeAccent.default): ArkeColors {
@@ -279,6 +286,7 @@ fun ArkeTheme(
     uiScale: UiScale = UiScale.STANDARD,
     listDensity: ListDensity = ListDensity.STANDARD,
     showThumbnails: Boolean = true,
+    toolbarActions: List<ToolbarAction> = ToolbarAction.defaultList,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -314,6 +322,7 @@ fun ArkeTheme(
         LocalArkeColors provides colors,
         LocalArkeListDensity provides listDensity,
         LocalArkeShowThumbnails provides showThumbnails,
+        LocalArkeToolbarActions provides toolbarActions,
         LocalDensity provides density,
     ) {
         MaterialTheme(
