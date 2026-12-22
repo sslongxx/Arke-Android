@@ -8,6 +8,7 @@ import com.arke.android.core.storage.StorageNode
 import java.io.BufferedOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
@@ -26,7 +27,7 @@ data class CompressOutcome(
 
 /** 把选中的文件/文件夹压成 zip。纯 Kotlin 流式实现，可取消、可显示字节进度；失败或取消会删掉半成品。 */
 object ZipCreator {
-    private const val BUFFER_SIZE = 64 * 1024
+    private const val BUFFER_SIZE = 128 * 1024
 
     private data class Item(val node: StorageNode, val zipPath: String, val isDir: Boolean)
 
@@ -65,12 +66,39 @@ object ZipCreator {
                         zip.putNextEntry(entry)
                         zip.closeEntry()
                         dirs++
-                    } else {
+                        continue
+                    }
+                    val input = item.node.openInput() ?: throw IOException("无法读取：${item.node.name}")
+                    input.use { stream ->
+                        // 先读开头一小段作为样本判断值不值得 deflate；样本随后直接写进条目，
+                        // 不解压、不重开文件（SAF 与网络位置只读一次）。
+                        val sample = ByteArray(ZipCompression.SAMPLE_BYTES)
+                        var sampleLen = 0
+                        while (sampleLen < sample.size) {
+                            coroutineContext.ensureActive()
+                            val read = stream.read(sample, sampleLen, sample.size - sampleLen)
+                            if (read < 0) break
+                            sampleLen += read
+                        }
+                        val deflate = sampleLen == 0 || (
+                            !ZipCompression.isPrecompressed(item.node.name) &&
+                                ZipCompression.worthDeflating(
+                                    if (sampleLen == sample.size) sample else sample.copyOf(sampleLen),
+                                )
+                            )
                         val entry = ZipEntry(item.zipPath)
                         entry.time = time
-                        zip.putNextEntry(entry)
-                        val input = item.node.openInput() ?: throw IOException("无法读取：${item.node.name}")
-                        input.use { stream ->
+                        zip.setLevel(if (deflate) Deflater.DEFAULT_COMPRESSION else Deflater.NO_COMPRESSION)
+                        try {
+                            zip.putNextEntry(entry)
+                            if (sampleLen > 0) {
+                                zip.write(sample, 0, sampleLen)
+                                written += sampleLen
+                                if (written - lastReport >= 512L * 1024L) {
+                                    lastReport = written
+                                    onProgress(written, totalBytes, item.node.name)
+                                }
+                            }
                             while (true) {
                                 coroutineContext.ensureActive()
                                 val read = stream.read(buffer)
@@ -82,10 +110,12 @@ object ZipCreator {
                                     onProgress(written, totalBytes, item.node.name)
                                 }
                             }
+                            zip.closeEntry()
+                        } finally {
+                            zip.setLevel(Deflater.DEFAULT_COMPRESSION)
                         }
-                        zip.closeEntry()
-                        files++
                     }
+                    files++
                 }
                 zip.finish()
             }

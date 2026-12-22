@@ -178,19 +178,28 @@ internal fun ArchiveScreen(entry: Entry, onClose: () -> Unit) {
                         errorCode = "other",
                     )
                 } else {
-                    val bytes = runCatching { entry.node.openInput()?.use { it.readBytes() } }.getOrNull()
-                    if (bytes == null) {
-                        NativeArchiveListing(error = "无法打开文件", errorCode = "other")
-                    } else {
-                        val dir = File(context.cacheDir, "archive-saf/${UUID.randomUUID()}").apply { mkdirs() }
-                        val file = File(dir, FileNames.safeReceiveName(entry.name, "archive.bin"))
-                        if (runCatching { file.writeBytes(bytes) }.isFailure) {
-                            dir.deleteRecursively()
-                            NativeArchiveListing(error = "无法复制压缩包到缓存", errorCode = "other")
-                        } else {
-                            createdSaf = file
-                            ArkeNative.archiveEntriesPath(file.absolutePath, ARCHIVE_MAX_ITEMS, pwd)
+                    // 边读边写到缓存文件，不把整个压缩包读进内存（SAF 回来的是字节流，最大 64 MB）。
+                    val dir = File(context.cacheDir, "archive-saf/${UUID.randomUUID()}").apply { mkdirs() }
+                    val file = File(dir, FileNames.safeReceiveName(entry.name, "archive.bin"))
+                    val copied = runCatching {
+                        val input = entry.node.openInput() ?: error("无法打开文件")
+                        input.use { src ->
+                            file.outputStream().buffered(256 * 1024).use { dst ->
+                                val buffer = ByteArray(256 * 1024)
+                                while (true) {
+                                    val read = src.read(buffer)
+                                    if (read < 0) break
+                                    dst.write(buffer, 0, read)
+                                }
+                            }
                         }
+                    }
+                    if (copied.isFailure) {
+                        dir.deleteRecursively()
+                        NativeArchiveListing(error = "无法复制压缩包到缓存：${copied.exceptionOrNull()?.message ?: "读取失败"}", errorCode = "other")
+                    } else {
+                        createdSaf = file
+                        ArkeNative.archiveEntriesPath(file.absolutePath, ARCHIVE_MAX_ITEMS, pwd)
                     }
                 }
             }

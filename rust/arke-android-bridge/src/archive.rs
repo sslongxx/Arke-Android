@@ -4,17 +4,21 @@
 //! 路径安全、不覆盖已有文件、跳过链接等规则与桌面版一致；
 //! tar.xz / tar.bz2 / tar.zst 与 RAR 由 `archive/extra.rs` 用纯 Rust 解码器补上（Android 没有
 //! Windows 自带的 libarchive）。错误统一映射成中文提示与稳定的 `code`，供界面决定弹密码框还是报错。
+//!
+//! 性能上对齐桌面版：zip 解压按可用核心并行（`arke-core` 负责命名冲突与取消）；最近读过的
+//! 目录树在内存里缓存 3 份 / 30 万条，列完目录再取包内文件时不重读压缩包；上限比桌面版收紧，
+//! 适配手机内存。
 
 mod extra;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use arke_core::archive::{
-    self, ArchiveError, ArchiveKind, ExtractOptions, ExtractProgress, ExtractSummary, NodeId,
-    TreeOptions, Unchangeable, ZipChange, change_zip, read_tree,
+    self, ArchiveError, ArchiveKind, ArchiveTree, ExtractOptions, ExtractProgress, ExtractSummary,
+    NodeId, TreeOptions, Unchangeable, ZipChange, change_zip, read_tree,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -108,6 +112,132 @@ fn file_name_of(path: &str) -> String {
 
 fn password_supported(kind: ArchiveKind) -> bool {
     matches!(kind, ArchiveKind::Zip | ArchiveKind::SevenZip)
+}
+
+/// 解压线程数。上游只在固态盘上并行解压 zip（每个线程至少 8 个文件，内部上限 8 个线程）；
+/// Android 设备的存储基本都是闪存，直接按可用核心数交给 arke-core 判定，其余格式保持单线程。
+fn extract_workers(kind: ArchiveKind) -> usize {
+    if matches!(kind, ArchiveKind::Zip) {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    } else {
+        1
+    }
+}
+
+// ───────────────────────── 目录树缓存 ─────────────────────────
+
+/// 缓存的压缩包目录树个数上限（上游桌面版为 4）。
+const KEEP_TREES: usize = 3;
+/// 缓存的条目总数上限（上游桌面版为 100 万；Android 内存更紧，收到 30 万）。
+const KEEP_TREE_ITEMS: usize = 300_000;
+
+struct CachedTree {
+    path: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+    tree: Arc<ArchiveTree>,
+    items: usize,
+}
+
+#[derive(Default)]
+struct TreeCache {
+    /// 按最近使用排序，末尾最新。
+    entries: Vec<CachedTree>,
+}
+
+impl TreeCache {
+    fn lookup(&mut self, path: &Path, len: u64, modified: Option<SystemTime>) -> Option<Arc<ArchiveTree>> {
+        let at = self
+            .entries
+            .iter()
+            .position(|c| c.path == path && c.len == len && c.modified == modified)?;
+        let hit = self.entries.remove(at);
+        let tree = Arc::clone(&hit.tree);
+        self.entries.push(hit);
+        Some(tree)
+    }
+
+    fn insert(
+        &mut self,
+        path: PathBuf,
+        len: u64,
+        modified: Option<SystemTime>,
+        tree: Arc<ArchiveTree>,
+    ) {
+        self.entries
+            .retain(|c| !(c.path == path && c.len == len && c.modified == modified));
+        let items = tree.len();
+        // Android 上内存比桌面紧：单个就超过总上限的大目录树不留在缓存里（宁可下次再读，
+        // 也不让一个几十万条目的目录树常驻）；其余情况超数量或总条数时从最久未用的开始丢。
+        if items > KEEP_TREE_ITEMS {
+            return;
+        }
+        self.entries.push(CachedTree {
+            path,
+            len,
+            modified,
+            tree,
+            items,
+        });
+        loop {
+            let total: usize = self.entries.iter().map(|c| c.items).sum();
+            if self.entries.len() <= KEEP_TREES && total <= KEEP_TREE_ITEMS {
+                break;
+            }
+            self.entries.remove(0);
+        }
+    }
+
+    fn invalidate(&mut self, path: &Path) {
+        self.entries.retain(|c| c.path != path);
+    }
+}
+
+static TREE_CACHE: OnceLock<Mutex<TreeCache>> = OnceLock::new();
+
+fn tree_cache() -> &'static Mutex<TreeCache> {
+    TREE_CACHE.get_or_init(|| Mutex::new(TreeCache::default()))
+}
+
+fn file_stamp(path: &Path) -> Option<(u64, Option<SystemTime>)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok()))
+}
+
+/// 读压缩包目录树；同一份文件（大小与修改时间不变）在最近列过目录或取过包内文件时直接复用。
+/// 压缩 tar 这类只能从头解到尾的格式，没有缓存时每取一个包内文件都要先完整读一遍。
+fn tree_for(
+    path: &Path,
+    kind: ArchiveKind,
+    password: Option<&str>,
+) -> Result<Arc<ArchiveTree>, ArchiveError> {
+    let stamp = file_stamp(path);
+    if let Some((len, modified)) = stamp
+        && let Some(tree) = tree_cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .lookup(path, len, modified)
+    {
+        return Ok(tree);
+    }
+    let cancel = AtomicBool::new(false);
+    let opts = TreeOptions {
+        cancel: &cancel,
+        progress: &|_| {},
+        partial: &|_| {},
+        partial_every: Duration::from_millis(250),
+        decode_legacy: &decode_legacy,
+        local_time: &|_| None,
+        password,
+    };
+    let tree = Arc::new(read_tree(path, kind, &opts)?);
+    if let Some((len, modified)) = stamp {
+        tree_cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(path.to_path_buf(), len, modified, Arc::clone(&tree));
+    }
+    Ok(tree)
 }
 
 // ───────────────────────── 列目录 ─────────────────────────
@@ -243,17 +373,7 @@ pub fn entries_path_json(path: &str, max: usize, password: Option<&str>) -> Stri
             Err(err) => error_json(&err.message, err.code),
         };
     }
-    let cancel = AtomicBool::new(false);
-    let opts = TreeOptions {
-        cancel: &cancel,
-        progress: &|_| {},
-        partial: &|_| {},
-        partial_every: Duration::from_secs(60),
-        decode_legacy: &decode_legacy,
-        local_time: &|_| None,
-        password,
-    };
-    match read_tree(Path::new(path), kind, &opts) {
+    match tree_for(Path::new(path), kind, password) {
         Ok(tree) => tree_listing_json(kind, &tree, max),
         Err(err) => {
             let (message, code) = map_archive_error(&err);
@@ -355,7 +475,7 @@ pub fn extract_start(archive_path: &str, dest_path: &str, password: Option<&str>
                     decode_legacy: &decode_legacy,
                     local_time: &|_| None,
                     password: password_owned.as_deref(),
-                    workers: 1,
+                    workers: extract_workers(kind),
                 };
                 archive::extract(Path::new(&archive_owned), Path::new(&dest_owned), kind, &opts)
                     .map_err(|err| map_archive_error(&err))
@@ -433,16 +553,7 @@ pub fn extract_one_json(
     }
     let archive_path = Path::new(archive_path);
     let cancel = AtomicBool::new(false);
-    let tree_opts = TreeOptions {
-        cancel: &cancel,
-        progress: &|_| {},
-        partial: &|_| {},
-        partial_every: Duration::from_millis(250),
-        decode_legacy: &decode_legacy,
-        local_time: &|_| None,
-        password,
-    };
-    let tree = match archive::read_tree(archive_path, kind, &tree_opts) {
+    let tree = match tree_for(archive_path, kind, password) {
         Ok(tree) => tree,
         Err(err) => {
             let (message, code) = map_archive_error(&err);
@@ -467,7 +578,7 @@ pub fn extract_one_json(
     if let Err(err) = std::fs::create_dir_all(&dest) {
         return error_json(&format!("无法创建缓存目录：{err}"), "other");
     }
-    match archive::extract_items(archive_path, &tree, &[node_id], &dest, &opts) {
+    match archive::extract_items(archive_path, tree.as_ref(), &[node_id], &dest, &opts) {
         Ok(summary) => {
             let file_path = std::fs::read_dir(&dest).ok().and_then(|entries| {
                 entries
@@ -553,17 +664,7 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
         return json!({"ok": true, "files": 0, "dirs": 0, "moved": 0, "deleted": 0})
             .to_string();
     }
-    let cancel = AtomicBool::new(false);
-    let tree_opts = TreeOptions {
-        cancel: &cancel,
-        progress: &|_| {},
-        partial: &|_| {},
-        partial_every: Duration::from_millis(250),
-        decode_legacy: &decode_legacy,
-        local_time: &|_| None,
-        password: None,
-    };
-    let tree = match read_tree(Path::new(archive_path), kind, &tree_opts) {
+    let tree = match tree_for(Path::new(archive_path), kind, None) {
         Ok(tree) => tree,
         Err(err) => {
             let (message, code) = map_archive_error(&err);
@@ -590,6 +691,7 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
             ChangeOp::Delete { path } => ZipChange::Delete { path },
         })
         .collect();
+    let cancel = AtomicBool::new(false);
     let opts = archive::ChangeOptions {
         cancel: &cancel,
         progress: &|_| {},
@@ -598,7 +700,12 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
         password,
     };
     match change_zip(Path::new(archive_path), tree.stamp(), &changes, &opts) {
-        Ok(summary) => json!({
+        Ok(summary) => {
+            tree_cache()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .invalidate(Path::new(archive_path));
+            json!({
             "ok": true,
             "files": summary.files,
             "dirs": summary.dirs,
@@ -608,8 +715,9 @@ pub fn change_json(archive_path: &str, ops_json: &str, password: Option<&str>) -
             "skipped": summary.skipped.len(),
             "cancelled": summary.cancelled,
             "undo": summary.undo.is_some(),
-        })
-        .to_string(),
+            })
+            .to_string()
+        }
         Err(err) => {
             let (message, code) = map_archive_error(&err);
             error_json(&message, code)
@@ -907,6 +1015,104 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(std::fs::read(out_ok.join("secret.txt")).unwrap(), b"top secret");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 写一个含 `count` 个小文件的 zip，用于并行解压与缓存测试。
+    fn many_files_zip(dir: &Path, name: &str, count: usize) -> PathBuf {
+        let path = dir.join(name);
+        let file = std::fs::File::create(&path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        for i in 0..count {
+            zip.start_file(format!("d{}/f{i}.txt", i % 5), options).unwrap();
+            zip.write_all(format!("content-{i}").as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        path
+    }
+
+    fn wait_extract_finished() -> Value {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let status: Value = serde_json::from_str(&extract_status_json()).unwrap();
+            if status["finished"] == true {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "extract timed out: {status}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn cache_reuses_tree_and_invalidates_on_change() {
+        let dir = temp_dir("cache");
+        let zip = sample_zip(&dir);
+        let path = Path::new(&zip);
+        let first = tree_for(path, ArchiveKind::Zip, None).unwrap();
+        let second = tree_for(path, ArchiveKind::Zip, None).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        // 列目录后取包内单文件，用的是同一棵树，不再重读压缩包
+        let _ = entries_path_json(zip.to_str().unwrap(), 100, None);
+        let one_dir = dir.join("one");
+        let one = extract_one_json(zip.to_str().unwrap(), "docs/readme.txt", one_dir.to_str().unwrap(), None);
+        assert!(one.contains("\"ok\":true"), "{one}");
+        assert!(Arc::ptr_eq(&first, &tree_for(path, ArchiveKind::Zip, None).unwrap()));
+
+        let extra = dir.join("n.txt");
+        std::fs::write(&extra, b"new").unwrap();
+        let ops = serde_json::json!([
+            {"op": "add", "from": extra.to_string_lossy(), "to": "new.txt", "clash": "fail"}
+        ])
+        .to_string();
+        let changed = change_json(zip.to_str().unwrap(), &ops, None);
+        assert!(changed.contains("\"ok\":true"), "{changed}");
+        // 修改成功后旧树被清掉，下次重新读
+        let third = tree_for(path, ArchiveKind::Zip, None).unwrap();
+        assert!(!Arc::ptr_eq(&first, &third));
+        let listing: Value = serde_json::from_str(&entries_path_json(zip.to_str().unwrap(), 100, None)).unwrap();
+        let paths: Vec<&str> = listing["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["path"].as_str().unwrap())
+            .collect();
+        assert!(paths.contains(&"new.txt"), "{paths:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cache_keeps_most_recent_trees_within_limit() {
+        let dir = temp_dir("cache-limit");
+        let paths: Vec<PathBuf> = (0..KEEP_TREES + 2)
+            .map(|i| many_files_zip(&dir, &format!("many-{i}.zip"), 3))
+            .collect();
+        for path in &paths {
+            let _ = tree_for(path, ArchiveKind::Zip, None).unwrap();
+        }
+        let cache = tree_cache().lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(cache.entries.len(), KEEP_TREES);
+        assert!(cache.entries.iter().any(|c| c.path == paths[paths.len() - 1]));
+        assert!(!cache.entries.iter().any(|c| c.path == paths[0]));
+        drop(cache);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_many_zip_files_with_workers() {
+        let _guard = TEST_EXTRACT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = temp_dir("parallel");
+        let zip = many_files_zip(&dir, "many.zip", 72);
+        let dest = dir.join("out");
+        let started = extract_start(zip.to_str().unwrap(), dest.to_str().unwrap(), None);
+        assert!(started.contains("\"ok\":true"), "{started}");
+        let status = wait_extract_finished();
+        assert!(status["error"].is_null(), "{status}");
+        assert_eq!(status["files"], 72, "{status}");
+        for i in 0..72 {
+            let got = std::fs::read(dest.join(format!("d{}/f{i}.txt", i % 5))).unwrap();
+            assert_eq!(got, format!("content-{i}").as_bytes());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

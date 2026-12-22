@@ -7,7 +7,7 @@
 //! （复用 `archive::safe_relative_path`）。加密的 RAR / 不支持的特性给出明确中文错误。
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -57,6 +57,10 @@ pub fn is_extra(kind: ArchiveKind) -> bool {
     )
 }
 
+/// 解压时的拷贝缓冲区，与上游 `copy_entry` 一致（256 KB）；比 64 KB 少一半以上的
+/// read / write 调用，闪存上顺序写大块也更快。
+const COPY_BUF: usize = 256 * 1024;
+
 fn decode_legacy(raw: &[u8]) -> String {
     String::from_utf8_lossy(raw).into_owned()
 }
@@ -96,6 +100,8 @@ fn open_tar_decoder<R: Read + 'static>(kind: ArchiveKind, file: R) -> Result<Box
 fn open_tar(kind: ArchiveKind, path: &Path) -> Result<(Box<dyn Read>, Arc<AtomicU64>, u64), ExtraError> {
     let file = File::open(path).map_err(|err| ExtraError::other(format!("无法打开压缩包：{err}")))?;
     let total = file.metadata().map(|m| m.len()).unwrap_or(0);
+    // 压缩解码器逐小段向底层要数据，套一层缓冲区减少读系统调用。
+    let file = BufReader::with_capacity(64 * 1024, file);
     let counter = Arc::new(AtomicU64::new(0));
     let source = CountingReader {
         inner: file,
@@ -175,7 +181,7 @@ fn tar_extract(
         .entries()
         .map_err(|err| ExtraError::new(format!("无法读取 {}：{err}", label(kind)), "corrupt"))?;
     let mut summary = ExtractSummary::default();
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; COPY_BUF];
     for entry in entries {
         if cancel.load(Ordering::Relaxed) {
             summary.cancelled = true;
@@ -298,8 +304,19 @@ fn tar_extract_one(
         let target = dest_dir.join(name);
         let mut out = File::create(&target)
             .map_err(|err| ExtraError::other(format!("无法写入缓存文件：{err}")))?;
-        io::copy(&mut entry, &mut out)
-            .map_err(|err| ExtraError::new(format!("解压失败，压缩包可能已损坏：{err}"), "corrupt"))?;
+        let mut buf = vec![0u8; COPY_BUF];
+        loop {
+            let read = entry
+                .read(&mut buf)
+                .map_err(|err| ExtraError::new(format!("解压失败，压缩包可能已损坏：{err}"), "corrupt"))?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&buf[..read])
+                .map_err(|err| ExtraError::other(format!("无法写入缓存文件：{err}")))?;
+        }
+        out.flush()
+            .map_err(|err| ExtraError::other(format!("无法写入缓存文件：{err}")))?;
         return Ok(target);
     }
     Err(ExtraError::other("压缩包里找不到这个文件（可能列表未读全）"))
