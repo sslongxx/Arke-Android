@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -75,10 +74,10 @@ internal fun TabStrip(
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 不要用 fillMaxSize：外层是 heightIn(min)，会被撑到整屏高，把下面的列表区挤成 0 高。
         Row(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize()
                 .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.Bottom,
         ) {

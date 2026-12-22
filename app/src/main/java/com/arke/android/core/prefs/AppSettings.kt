@@ -105,9 +105,9 @@ class AppSettings(context: Context) {
             sp.edit().putBoolean(KEY_SHOW_THUMBNAILS, value).apply()
         }
 
-    /** 平板设备启动时是否自动进入双栏（手动退出后会被会话记住）。 */
+    /** 平板设备启动时是否自动进入双栏（默认关闭，可在设置开启；手动切换后会被会话记住）。 */
     var tabletAutoDual: Boolean
-        get() = sp.getBoolean(KEY_TABLET_AUTO_DUAL, true)
+        get() = sp.getBoolean(KEY_TABLET_AUTO_DUAL, false)
         set(value) {
             sp.edit().putBoolean(KEY_TABLET_AUTO_DUAL, value).apply()
         }

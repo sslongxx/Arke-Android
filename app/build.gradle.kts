@@ -31,8 +31,8 @@ android {
         applicationId = "com.arke.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.15.0"
+        versionCode = 28
+        versionName = "0.15.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

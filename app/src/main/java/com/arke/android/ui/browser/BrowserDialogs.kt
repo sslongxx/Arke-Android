@@ -186,13 +186,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.15.0（毛坯 · 界面与平板适配）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.15.1（毛坯 · 界面与平板适配）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.15.1：修复标签页条被撑满整屏导致看不到文件的问题；并回退部分界面精简——恢复顶栏「回到存储位置 / 刷新」与菜单里的新建标签页、添加书签、双栏模式、关闭标签页、显示隐藏文件，平板默认双栏改为默认关闭。\n" +
                 "0.15.0：界面与平板适配——界面字号四档（小 85% / 标准 100% / 大 115% / 特大 130%，只缩放文字）、列表密度三档（紧凑 / 标准 / 舒适）、缩略图开关与默认视图；设置页重组为外观 / 浏览 / 工具 / 关于，宽屏（≥720dp）改为左侧导航 + 右侧内容；平板默认双栏；「更多」菜单瘦身，顶栏精简为搜索 / 书签与最近 / 更多，显示隐藏文件、索引重建、授权文件夹、网络位置管理与关于 / 更新说明移入设置；空状态与标签条、选择栏适配大字号。\n" +
                 "0.14.0：编辑器深化与压缩包性能——查找替换支持正则（`.*` 开关、\$1 分组引用、非法写法与超时提示）与纯文本；支持自动换行开关、自动缩进、括号与引号配对、Tab 与多行缩进；压缩包新增 zip 并行解压、最近 3 份目录树缓存（上限 30 万条）、按扩展名与 64 KB 样本判断是否压缩、256 KB 缓冲与 SAF 压缩包流式缓存。流式压缩包边读边显示列表与 RAR 整条目内存风险留待后续。\n" +
                 "0.13.0：网络位置——复用上游 arke-remote 接入 SFTP（russh + known_hosts 主机指纹校验）、WebDAV（HTTPS / HTTP）与 FTP；「存储位置」页列出已保存的连接，右上角菜单「网络位置…」可添加 / 编辑 / 删除；支持浏览、预览（文本 / Office / 图片 / RAW / SVG / EPUB / 音视频 / PDF / 压缩包只读浏览）、新建文件夹、重命名、永久删除（不进回收站）、复制 / 移动（本机 ↔ 远程、远程 ↔ 远程）、文本编辑保存（整份上传）与压缩为 zip 上传；首次连接确认主机指纹、FTP / 纯 HTTP 明文协议二次确认，密码可选经 Android Keystore 加密记住；连接与密码只保存在本机，应用平时不联网。远程压缩包暂不支持直接解压与修改（先下载到本机），SMB 未做。\n" +

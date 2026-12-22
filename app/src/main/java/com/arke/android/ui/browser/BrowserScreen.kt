@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -306,11 +307,20 @@ fun BrowserScreen(
                             IconButton(onClick = { showPlaces = true }) {
                                 Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = "书签与最近", tint = c.ink)
                             }
+                            if (!ui.dualMode && !activeState.isVolumesPlace) {
+                                IconButton(onClick = { viewModel.goHome(activePaneId) }) {
+                                    Icon(Icons.Filled.Home, contentDescription = "存储位置")
+                                }
+                            }
+                            IconButton(onClick = { viewModel.refreshActiveTab() }) {
+                                Icon(painterResource(R.drawable.ic_arke_refresh), contentDescription = "刷新", tint = c.ink)
+                            }
                             BrowserOverflowMenu(
                                 expanded = menuOpen,
                                 onOpen = { menuOpen = true },
                                 onDismiss = { menuOpen = false },
                                 viewModel = viewModel,
+                                ui = ui,
                                 activeState = activeState,
                                 activePaneId = activePaneId,
                                 activeTaskCount = tasks.count { it.status.isActive },
