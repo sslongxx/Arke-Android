@@ -9,7 +9,7 @@
 
 Arke Android is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.14.0** (versionCode 26)
+- Current version: **0.15.0** (versionCode 27)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/Arke-Android/releases)
@@ -34,13 +34,21 @@ This project is not affiliated with the upstream Arke project and is maintained 
 
 - The Storage page lists internal storage, removable SD cards and USB drives, the app-specific directory, and saved network locations. Authorized SAF folders can be opened as well.
 - Local paths, SAF documents, and network locations share the `StorageNode` abstraction, so browsing, search, previews, and file operations use the same entry points.
-- Multiple tabs and a dual-pane layout. Narrow screens stack the panes vertically; screens 600dp wide or more place them side by side. Each pane navigates, searches, and selects independently, and entries can be copied or moved to the other pane.
-- List, grid, and photo views. The photo view groups items by month and keeps their original aspect ratio; list and grid views show thumbnails.
+- Multiple tabs and a dual-pane layout. Narrow screens stack the panes vertically; screens 600dp wide or more place them side by side. Each pane navigates, searches, and selects independently, and entries can be copied or moved to the other pane. Tablets start in dual-pane mode (configurable in Settings) and remember a manual toggle.
+- List, grid, and photo views. The photo view groups items by month and keeps their original aspect ratio; list and grid views show thumbnails by default and can be turned off in Settings.
 - View mode and sort order are remembered per folder and inherited from the parent folder when not set.
 - Bookmarks, recent locations (up to 30), a hidden-files toggle, and path navigation. Path input accepts absolute paths, `内部存储/…`, volume names, relative paths, and `sftp://`, `https://`, `http://`, or `ftp://` URLs.
 - Tabs, per-pane location stacks, selections, dual-pane state, and the hidden-files toggle are persisted and restored after the process is reclaimed by the system.
 - SD card and USB drive insertion and removal are detected through the `StorageManager` volume callback on Android 11+ and broadcasts on older versions. Affected views refresh automatically, and invalid locations or previews are closed safely.
 - Storage permissions are checked whenever the app returns to the foreground. If a permission is revoked, affected pages fall back to the Storage page and stale clipboard and preview state is cleared.
+
+### Interface and settings
+
+- Colors, typography, corner radii, and icons follow upstream Arke: frame / paper / overlay layers, accent-tinted selection, colored file-type icons, and outline interface icons. Settings offers light / dark / follow-system themes and 10 accent colors.
+- Interface text has four sizes (small 85%, standard 100%, large 115%, extra large 130%) that scale text only, on top of the system font size. List density has three levels (compact / standard / comfortable) that adjust row height, icon size, and grid column width. Thumbnails in lists and grids can be turned off, and the default view can be list, grid, or photo.
+- The overflow menu keeps actions for the current folder (new folder, path jump, back to storage, pin to home screen, refresh, view, sort) plus tasks, trash, and settings. The top bar keeps search, bookmarks and recents, and the overflow button.
+- Hidden files, default view, thumbnails, full-disk index rebuild, SAF folder authorization, network-location management, and about / release notes live in Settings.
+- On wide screens (720dp and up, such as tablets in landscape and unfolded foldables) Settings switches to left-hand section navigation (Appearance / Browsing / Tools / About) with content on the right; narrow screens keep a single scrolling column.
 
 ### Search and filtering
 
@@ -99,7 +107,7 @@ This project is not affiliated with the upstream Arke project and is maintained 
 ### Network locations
 
 - Supports SFTP (password login), WebDAV (HTTPS / HTTP), and FTP. A connection stores a name, protocol, host, port, username, password, and starting folder.
-- Connections can be added, edited, and removed from "网络位置…" in the overflow menu; saved connections appear directly on the Storage page.
+- Connections can be added, edited, and removed from Settings → Tools → Network locations; the Storage page also lists saved connections and an "Add network location" entry.
 - The host key fingerprint is confirmed on the first SFTP connection. If the fingerprint changes, a warning requires explicit confirmation. Trusted keys are stored in `files/remote/known_hosts`.
 - FTP and WebDAV over HTTP are unencrypted; the first connection requires a second confirmation, after which the connection is not prompted again.
 - When "Remember password" is selected, the password is encrypted with an AES-256-GCM key in Android Keystore. Otherwise it is kept only for the current session.
@@ -201,7 +209,7 @@ The output replaces `app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so`
 ### Unit tests
 
 ```bash
-./gradlew :app:testDebugUnitTest     # 105 Kotlin tests
+./gradlew :app:testDebugUnitTest     # 107 Kotlin tests
 cd rust && cargo test                # 36 Rust tests (no Android dependency)
 ```
 
@@ -222,7 +230,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.arke.android` |
-| Current version | 0.14.0 (versionCode 26) |
+| Current version | 0.15.0 (versionCode 27) |
 | Supported ABIs | arm64-v8a, x86_64 |
 
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.
@@ -231,6 +239,11 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 - **Data storage**: Settings, bookmarks, recent locations, search history, sessions, indexes, thumbnails, and trash are stored in the app's private directory and removed on uninstall. Network connection settings live in SharedPreferences `arke_remotes`, remembered passwords are encrypted via Android Keystore and stored in `arke_remote_secrets`, host keys are stored in `files/remote/known_hosts`, and download cache lives in `cache/remote`.
 
 ## Known limitations
+
+### Interface and display
+
+- Interface text size scales text only; icons and list spacing stay fixed. At extra-large (130%) a few fixed-height bars truncate text with an ellipsis.
+- List density and interface text size do not change the display size of images, PDFs, or videos in previews.
 
 ### Network locations
 
@@ -285,7 +298,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 
 ## Roadmap
 
-Versions 0.10 through 0.14 delivered the Android foundation (task center, system integration, hot-plug, permission revocation, session restore, background indexing), text and code editing, archive improvements, network locations, editor depth, and archive performance alignment. Future work follows the "complete functionality first, then refine" plan:
+Versions 0.10 through 0.15 delivered the Android foundation (task center, system integration, hot-plug, permission revocation, session restore, background indexing), text and code editing, archive improvements, network locations, editor depth, archive performance alignment, and interface / tablet adaptation. Future work follows the "complete functionality first, then refine" plan:
 
 1. Further editor work: multi-tab and hex editing, legacy code pages, very large files, and large-folder performance.
 2. Archive improvements as needed: streaming directory listings, 7z / tar creation, encrypted and multi-volume creation, incremental zip updates, encrypted RAR, in-archive search, thumbnails, and selective extraction.

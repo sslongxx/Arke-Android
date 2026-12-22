@@ -16,12 +16,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.arke.android.core.prefs.ListDensity
+import com.arke.android.core.prefs.UiScale
 
 /** 主题模式：跟随系统 / 浅色 / 深色。 */
 enum class ThemeMode(val label: String) {
@@ -105,9 +109,21 @@ private val LocalArkeColors = staticCompositionLocalOf<ArkeColors> {
     error("ArkeColors not provided; wrap content in ArkeTheme")
 }
 
+private val LocalArkeListDensity = staticCompositionLocalOf { ListDensity.STANDARD }
+
+private val LocalArkeShowThumbnails = staticCompositionLocalOf { true }
+
 object Arke {
     val colors: ArkeColors
         @Composable get() = LocalArkeColors.current
+
+    /** 当前列表密度（紧凑 / 标准 / 舒适）。 */
+    val listDensity: ListDensity
+        @Composable get() = LocalArkeListDensity.current
+
+    /** 是否显示图片 / 视频 / PDF 缩略图。 */
+    val showThumbnails: Boolean
+        @Composable get() = LocalArkeShowThumbnails.current
 }
 
 fun buildArkeColors(dark: Boolean, accent: ArkeAccent = ArkeAccent.default): ArkeColors {
@@ -260,6 +276,9 @@ private fun materialScheme(c: ArkeColors) = if (!c.dark) {
 fun ArkeTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
     accentId: String = ArkeAccent.default.id,
+    uiScale: UiScale = UiScale.STANDARD,
+    listDensity: ListDensity = ListDensity.STANDARD,
+    showThumbnails: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -283,7 +302,20 @@ fun ArkeTheme(
         }
     }
 
-    CompositionLocalProvider(LocalArkeColors provides colors) {
+    // 界面字号只缩放文字（sp 使用 fontScale），图标与 dp 间距保持原尺寸；系统字体大小仍叠加生效。
+    val baseDensity = LocalDensity.current
+    val density = if (uiScale == UiScale.STANDARD) {
+        baseDensity
+    } else {
+        Density(baseDensity.density, baseDensity.fontScale * uiScale.factor)
+    }
+
+    CompositionLocalProvider(
+        LocalArkeColors provides colors,
+        LocalArkeListDensity provides listDensity,
+        LocalArkeShowThumbnails provides showThumbnails,
+        LocalDensity provides density,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = ArkeTypography,

@@ -19,8 +19,9 @@ import com.arke.android.core.prefs.ViewMode
 import com.arke.android.ui.theme.Arke
 
 /**
- * 顶栏右上角「更多」菜单：标签页、新建、打开授权文件夹、跳转路径、书签、双栏、视图、排序、
- * 隐藏文件、全盘索引、任务、回收站、设置与关于。动作通过回调交回界面层处理。
+ * 顶栏右上角「更多」菜单：只放与当前文件夹相关的常用动作（新建、跳转、视图、排序）与
+ * 任务 / 回收站 / 设置入口。显示隐藏文件、索引重建、授权文件夹、网络位置管理与关于等
+ * 低频选项收进设置页，避免菜单过长。
  */
 @Composable
 internal fun BrowserOverflowMenu(
@@ -28,19 +29,14 @@ internal fun BrowserOverflowMenu(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     viewModel: BrowserViewModel,
-    ui: BrowserUiState,
     activeState: PaneUiState,
     activePaneId: Int,
     activeTaskCount: Int,
     onNewFolder: () -> Unit,
-    onOpenTree: () -> Unit,
     onJump: () -> Unit,
-    onOpenPlaces: () -> Unit,
-    onOpenRemotes: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenAbout: () -> Unit,
 ) {
     val c = Arke.colors
     Box {
@@ -48,14 +44,6 @@ internal fun BrowserOverflowMenu(
             Icon(painterResource(R.drawable.ic_arke_more), contentDescription = "更多", tint = c.ink)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-            DropdownMenuItem(
-                text = { Text("新建标签页") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_plus), contentDescription = null, tint = c.ink) },
-                onClick = {
-                    onDismiss()
-                    viewModel.addTab()
-                },
-            )
             if (!activeState.isVolumesPlace) {
                 DropdownMenuItem(
                     text = { Text("新建文件夹") },
@@ -67,15 +55,8 @@ internal fun BrowserOverflowMenu(
                 )
             }
             DropdownMenuItem(
-                text = { Text("打开授权文件夹…") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_folder), contentDescription = null, tint = c.ink) },
-                onClick = {
-                    onDismiss()
-                    onOpenTree()
-                },
-            )
-            DropdownMenuItem(
                 text = { Text("跳转路径…") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_copy_path), contentDescription = null, tint = c.ink) },
                 onClick = {
                     onDismiss()
                     onJump()
@@ -90,31 +71,6 @@ internal fun BrowserOverflowMenu(
                         viewModel.goHome(activePaneId)
                     },
                 )
-            }
-            DropdownMenuItem(
-                text = { Text("书签与最近…") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = null, tint = c.ink) },
-                onClick = {
-                    onDismiss()
-                    onOpenPlaces()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("网络位置…") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_f_link_l), contentDescription = null, tint = c.ink) },
-                onClick = {
-                    onDismiss()
-                    onOpenRemotes()
-                },
-            )
-            if (!activeState.isVolumesPlace) {
-                DropdownMenuItem(
-                    text = { Text("添加书签") },
-                    onClick = {
-                        onDismiss()
-                        viewModel.addBookmarkCurrent(activePaneId)
-                    },
-                )
                 DropdownMenuItem(
                     text = { Text("固定当前文件夹到桌面") },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_arke_shortcut), contentDescription = null, tint = c.ink) },
@@ -125,24 +81,15 @@ internal fun BrowserOverflowMenu(
                 )
             }
             DropdownMenuItem(
-                text = { Text("双栏模式") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_split), contentDescription = null, tint = c.ink) },
-                onClick = { viewModel.setDualMode(!ui.dualMode) },
-                trailingIcon = {
-                    if (ui.dualMode) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
+                text = { Text("刷新") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_refresh), contentDescription = null, tint = c.ink) },
+                onClick = {
+                    onDismiss()
+                    viewModel.refreshActiveTab()
                 },
             )
-            if (ui.tabs.size > 1) {
-                DropdownMenuItem(
-                    text = { Text("关闭当前标签页") },
-                    onClick = {
-                        onDismiss()
-                        viewModel.closeTab(ui.activeTabId)
-                    },
-                )
-            }
-            HorizontalDivider()
             if (!activeState.isVolumesPlace) {
+                HorizontalDivider()
                 Text(
                     text = "视图",
                     style = MaterialTheme.typography.labelSmall,
@@ -164,31 +111,7 @@ internal fun BrowserOverflowMenu(
                         },
                     )
                 }
-                HorizontalDivider()
             }
-            DropdownMenuItem(
-                text = { Text("显示隐藏文件") },
-                onClick = { viewModel.toggleHidden() },
-                trailingIcon = {
-                    if (ui.showHidden) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("重建全盘索引") },
-                onClick = {
-                    onDismiss()
-                    viewModel.rebuildIndex()
-                },
-                trailingIcon = {
-                    if (ui.indexCount > 0) {
-                        Text(
-                            text = "${ui.indexCount} 项",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.muted,
-                        )
-                    }
-                },
-            )
             HorizontalDivider()
             Text(
                 text = if (activeState.sortOrder.mixed) "排序（文件夹与文件一起）" else "排序（文件夹在前）",
@@ -216,7 +139,9 @@ internal fun BrowserOverflowMenu(
                 text = { Text("文件夹与文件一起排序") },
                 onClick = { viewModel.toggleMixedSort(activePaneId) },
                 trailingIcon = {
-                    if (activeState.sortOrder.mixed) Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
+                    if (activeState.sortOrder.mixed) {
+                        Icon(painterResource(R.drawable.ic_arke_check), contentDescription = null, tint = c.signal)
+                    }
                 },
             )
             HorizontalDivider()
@@ -224,10 +149,9 @@ internal fun BrowserOverflowMenu(
                 text = { Text("任务") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_arke_clock), contentDescription = null, tint = c.ink) },
                 trailingIcon = {
-                    val activeCount = activeTaskCount
-                    if (activeCount > 0) {
+                    if (activeTaskCount > 0) {
                         Text(
-                            text = "$activeCount 进行中",
+                            text = "$activeTaskCount 进行中",
                             style = MaterialTheme.typography.labelSmall,
                             color = c.signal,
                         )
@@ -252,13 +176,6 @@ internal fun BrowserOverflowMenu(
                 onClick = {
                     onDismiss()
                     onOpenSettings()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("关于") },
-                onClick = {
-                    onDismiss()
-                    onOpenAbout()
                 },
             )
         }

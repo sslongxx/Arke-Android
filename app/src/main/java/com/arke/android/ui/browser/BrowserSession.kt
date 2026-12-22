@@ -18,7 +18,10 @@ private const val SESSION_MAX_SELECTED = 500
  * 只马上加载当前标签页可见的栏，其余标签页切过去时再列目录。
  */
 internal fun BrowserViewModel.restoreSession(saved: SavedSession): Boolean {
-    _state.update { it.copy(showHidden = saved.showHidden) }
+    // 隐藏文件开关以设置为准；旧版本只存在会话里，首次升级时迁移一次。
+    val hidden = saved.showHidden || settings.showHidden
+    if (hidden != settings.showHidden) settings.showHidden = hidden
+    _state.update { it.copy(showHidden = hidden) }
     val built = mutableListOf<TabData>()
     val paneActive = mutableMapOf<Int, Int>()
     val selections = mutableMapOf<Int, Set<String>>()

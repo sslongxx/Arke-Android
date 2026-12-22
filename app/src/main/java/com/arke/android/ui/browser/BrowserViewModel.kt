@@ -77,6 +77,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _state = MutableStateFlow(
         BrowserUiState(
             permissionGranted = AllFilesAccess.isGranted(application),
+            showHidden = settings.showHidden,
             nativeVersion = ArkeNative.version(),
             bookmarks = placesStore.bookmarks,
             recents = placesStore.recents,
@@ -103,6 +104,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             refresh(first.id)
+            // 平板首次启动（没有上次会话）时默认进入双栏；用户手动退出后由会话记住。
+            if (settings.tabletAutoDual && isTabletDevice()) setDualMode(true)
         }
         ensureIndex()
         startIndexPolling()
@@ -343,9 +346,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         return null
     }
 
-    fun toggleHidden() {
-        _state.update { it.copy(showHidden = !it.showHidden) }
+    /** 平板设备（最小宽度 ≥ 600dp）判定，用于默认双栏。 */
+    private fun isTabletDevice(): Boolean =
+        getApplication<Application>().resources.configuration.smallestScreenWidthDp >= 600
+
+    fun toggleHidden() = setShowHidden(!_state.value.showHidden)
+
+    /** 显示 / 不显示隐藏文件：写入设置并刷新所有栏。 */
+    fun setShowHidden(value: Boolean) {
+        if (_state.value.showHidden == value) return
+        _state.update { it.copy(showHidden = value) }
+        settings.showHidden = value
         panes.keys.toList().forEach { refresh(it) }
+        saveSession()
     }
 
     // ───────────── 书签 / 最近 ─────────────
@@ -431,6 +444,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val s = pane(paneId).state.value
         val node = if (s.isVolumesPlace) null else currentFolder(paneId)?.node
         folderPrefs.saveFor(node, s.viewMode, s.sortOrder)
+    }
+
+    /** 没有单独记住视图的文件夹使用的默认视图。 */
+    fun defaultViewMode(): ViewMode {
+        val prefs = folderPrefs.defaultPrefs()
+        return prefs.viewMode ?: ViewMode.LIST
+    }
+
+    /** 在设置里修改默认视图：只影响没有自己视图记录的文件夹，当前栏立即按新默认重新加载。 */
+    fun setDefaultView(mode: ViewMode) {
+        folderPrefs.saveDefaultView(mode)
+        refreshActiveTab()
     }
 
     // ───────────── 多选 ─────────────

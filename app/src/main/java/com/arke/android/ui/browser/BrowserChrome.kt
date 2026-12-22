@@ -71,7 +71,7 @@ internal fun TabStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .heightIn(min = 40.dp)
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -95,7 +95,7 @@ internal fun TabStrip(
                         .then(if (active) Modifier.border(1.dp, c.line, shape) else Modifier)
                         .clickable { onSelect(tab.id) }
                         .padding(start = 12.dp, end = if (tabs.size > 1) 2.dp else 12.dp)
-                        .height(35.dp),
+                        .heightIn(min = 35.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -245,7 +245,7 @@ internal fun PlacesSheet(
                 }
                 if (bookmarks.isEmpty()) {
                     item(key = "empty:bookmarks") {
-                        EmptyHint("还没有书签。进到常用文件夹后点右上角菜单的「添加书签」。")
+                        EmptyHint("还没有书签。点右上角「添加当前文件夹」，或进入常用文件夹后在书签面板里添加。")
                     }
                 }
                 items(bookmarks, key = { "b:${it.key}" }) { ref ->

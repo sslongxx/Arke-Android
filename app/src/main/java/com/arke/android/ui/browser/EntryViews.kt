@@ -56,6 +56,7 @@ import com.arke.android.core.files.fileKindOf
 import com.arke.android.core.files.isImageFile
 import com.arke.android.core.files.isVideoFile
 import com.arke.android.core.media.Thumbnails
+import com.arke.android.core.prefs.ListDensity
 import com.arke.android.core.storage.Entry
 import com.arke.android.ui.icons.ArkeEntryIcon
 import com.arke.android.ui.theme.Arke
@@ -63,6 +64,22 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+/** 列表密度对应的尺寸：行内边距、图标盒、图标本身与网格最小列宽。 */
+internal data class ListMetrics(
+    val rowPadV: Dp,
+    val rowPadH: Dp,
+    val iconBox: Dp,
+    val iconSize: Dp,
+    val gap: Dp,
+    val gridMinCell: Dp,
+)
+
+internal fun ListDensity.metrics(): ListMetrics = when (this) {
+    ListDensity.COMPACT -> ListMetrics(rowPadV = 4.dp, rowPadH = 8.dp, iconBox = 36.dp, iconSize = 26.dp, gap = 6.dp, gridMinCell = 92.dp)
+    ListDensity.STANDARD -> ListMetrics(rowPadV = 8.dp, rowPadH = 10.dp, iconBox = 44.dp, iconSize = 30.dp, gap = 8.dp, gridMinCell = 102.dp)
+    ListDensity.COMFORTABLE -> ListMetrics(rowPadV = 11.dp, rowPadH = 10.dp, iconBox = 50.dp, iconSize = 34.dp, gap = 10.dp, gridMinCell = 112.dp)
+}
 
 @Composable
 internal fun EntryList(
@@ -75,6 +92,7 @@ internal fun EntryList(
     active: Boolean = true,
 ) {
     val tokens = remember(highlightQuery) { highlightQuery?.let { highlightTokens(it) }.orEmpty() }
+    val metrics = Arke.listDensity.metrics()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
@@ -85,6 +103,7 @@ internal fun EntryList(
                 selected = entry.node.key in selectedKeys,
                 active = active,
                 highlightTokens = tokens,
+                metrics = metrics,
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
             )
@@ -99,11 +118,13 @@ private fun EntryRow(
     selected: Boolean,
     active: Boolean,
     highlightTokens: List<String>,
+    metrics: ListMetrics,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val c = Arke.colors
     val highlightColor = c.signal
+    val showThumbs = Arke.showThumbnails
     val nameText = remember(entry.name, highlightTokens, highlightColor) {
         buildHighlighted(entry.name, highlightTokens, highlightColor)
     }
@@ -114,22 +135,22 @@ private fun EntryRow(
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) c.listSelection(active) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = metrics.rowPadH, vertical = metrics.rowPadV),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            if (canThumbnail(entry, folders = false)) {
+        Box(modifier = Modifier.size(metrics.iconBox), contentAlignment = Alignment.Center) {
+            if (showThumbs && canThumbnail(entry, folders = false)) {
                 EntryThumb(
                     entry = entry,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(metrics.iconBox - 4.dp)
                         .clip(RoundedCornerShape(6.dp)),
                 )
             } else {
-                ArkeEntryIcon(entry = entry, size = 30.dp)
+                ArkeEntryIcon(entry = entry, size = metrics.iconSize)
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(metrics.gap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = nameText,
@@ -178,8 +199,9 @@ internal fun EntryGrid(
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val metrics = Arke.listDensity.metrics()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 102.dp),
+        columns = GridCells.Adaptive(minSize = metrics.gridMinCell),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -308,6 +330,8 @@ private fun GridTile(
     fit: Boolean = false,
 ) {
     val c = Arke.colors
+    // 照片视图（fit）始终显示照片本身，不受「显示缩略图」开关影响。
+    val showThumbs = fit || Arke.showThumbnails
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -324,7 +348,7 @@ private fun GridTile(
                 .background(if (selected) c.signalWash else c.wash),
             contentAlignment = Alignment.Center,
         ) {
-            if (canThumbnail(entry, folders = true)) {
+            if (showThumbs && canThumbnail(entry, folders = true)) {
                 EntryThumb(
                     entry = entry,
                     modifier = Modifier.fillMaxSize(),

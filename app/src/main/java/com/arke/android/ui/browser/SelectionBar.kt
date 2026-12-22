@@ -110,7 +110,14 @@ private fun SelectionAction(
             tint = tint,
             modifier = Modifier.size(21.dp),
         )
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

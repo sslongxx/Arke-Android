@@ -55,6 +55,16 @@ class FolderPrefsStore(context: Context) {
         persist()
     }
 
+    /** 默认设置（没有单独记住视图 / 排序的文件夹沿用它）。 */
+    fun defaultPrefs(): FolderPrefs = map[DEFAULT_KEY] ?: FolderPrefs()
+
+    /** 设置默认视图，保留默认排序；没有单独记录的文件夹刷新后即采用。 */
+    fun saveDefaultView(mode: ViewMode) {
+        val current = defaultPrefs()
+        map[DEFAULT_KEY] = current.copy(viewMode = mode)
+        persist()
+    }
+
     /** 从当前节点一路向上到根（本机沿路径，SAF 沿授权树分段），返回可能命中的键。 */
     private fun chainOf(node: StorageNode): List<String> = when (node) {
         is LocalNode -> buildList {

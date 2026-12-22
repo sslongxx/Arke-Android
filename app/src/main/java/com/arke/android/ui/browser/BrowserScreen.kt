@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -54,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.arke.android.R
-import com.arke.android.core.remote.RemoteConnection
 import com.arke.android.core.storage.AllFilesAccess
 import com.arke.android.core.storage.Entry
 import com.arke.android.core.storage.LocalNode
@@ -80,6 +78,7 @@ fun BrowserScreen(
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenTasks: () -> Unit,
+    onRequestRemote: () -> Unit,
 ) {
     val context = LocalContext.current
     val c = Arke.colors
@@ -98,11 +97,7 @@ fun BrowserScreen(
         it.status == TaskStatus.RUNNING || it.status == TaskStatus.WAITING_CONFLICT
     } ?: tasks.firstOrNull { it.status == TaskStatus.QUEUED }
     val queuedTaskCount = tasks.count { it.status == TaskStatus.QUEUED }
-    var showAbout by remember { mutableStateOf(false) }
     var showPlaces by remember { mutableStateOf(false) }
-    var showRemotes by remember { mutableStateOf(false) }
-    var remoteEditorOpen by remember { mutableStateOf(false) }
-    var remoteEditor by remember { mutableStateOf<RemoteConnection?>(null) }
     var jumpPaneId by remember { mutableStateOf<Int?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var showNewFolder by remember { mutableStateOf(false) }
@@ -198,10 +193,6 @@ fun BrowserScreen(
             }
         }
     }
-
-    val treePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri -> if (uri != null) viewModel.openTree(uri) }
 
     LaunchedEffect(interruptedNotice) {
         if (interruptedNotice > 0) {
@@ -312,37 +303,22 @@ fun BrowserScreen(
                             IconButton(onClick = { viewModel.openSearch(activePaneId) }) {
                                 Icon(painterResource(R.drawable.ic_arke_search), contentDescription = "搜索", tint = c.ink)
                             }
-                            if (!ui.dualMode) {
-                                IconButton(onClick = { showPlaces = true }) {
-                                    Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = "书签与最近", tint = c.ink)
-                                }
-                                if (!activeState.isVolumesPlace) {
-                                    IconButton(onClick = { viewModel.goHome(activePaneId) }) {
-                                        Icon(Icons.Filled.Home, contentDescription = "存储位置")
-                                    }
-                                }
-                            }
-                            IconButton(onClick = { viewModel.refreshActiveTab() }) {
-                                Icon(painterResource(R.drawable.ic_arke_refresh), contentDescription = "刷新", tint = c.ink)
+                            IconButton(onClick = { showPlaces = true }) {
+                                Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = "书签与最近", tint = c.ink)
                             }
                             BrowserOverflowMenu(
                                 expanded = menuOpen,
                                 onOpen = { menuOpen = true },
                                 onDismiss = { menuOpen = false },
                                 viewModel = viewModel,
-                                ui = ui,
                                 activeState = activeState,
                                 activePaneId = activePaneId,
                                 activeTaskCount = tasks.count { it.status.isActive },
                                 onNewFolder = { showNewFolder = true },
-                                onOpenTree = { treePicker.launch(null) },
                                 onJump = { jumpPaneId = activePaneId },
-                                onOpenPlaces = { showPlaces = true },
-                                onOpenRemotes = { showRemotes = true },
                                 onOpenTasks = onOpenTasks,
                                 onOpenTrash = onOpenTrash,
                                 onOpenSettings = onOpenSettings,
-                                onOpenAbout = { showAbout = true },
                             )
                         }
                     },
@@ -448,7 +424,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
-                                onRequestRemote = { showRemotes = true },
+                                onRequestRemote = onRequestRemote,
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -463,7 +439,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
-                                onRequestRemote = { showRemotes = true },
+                                onRequestRemote = onRequestRemote,
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -480,7 +456,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
-                                onRequestRemote = { showRemotes = true },
+                                onRequestRemote = onRequestRemote,
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -495,7 +471,7 @@ fun BrowserScreen(
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
                                 onOpenWith = { openWith(it) },
-                                onRequestRemote = { showRemotes = true },
+                                onRequestRemote = onRequestRemote,
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.weight(1f),
                             )
@@ -514,7 +490,7 @@ fun BrowserScreen(
                         onRequestJump = { jumpPaneId = it },
                         onRequestPermission = { requestAllFilesAccess() },
                         onOpenWith = { openWith(it) },
-                        onRequestRemote = { showRemotes = true },
+                        onRequestRemote = onRequestRemote,
                         snackbarHostState = snackbarHostState,
                         modifier = Modifier.weight(1f),
                     )
@@ -594,43 +570,6 @@ fun BrowserScreen(
             entry = target,
             viewModel = viewModel,
             onDismiss = { propertiesTarget = null },
-        )
-    }
-
-    if (showAbout) {
-        AboutDialog(nativeVersion = ui.nativeVersion, onDismiss = { showAbout = false })
-    }
-
-    if (showRemotes) {
-        RemoteManagerDialog(
-            connections = ui.remoteConnections,
-            onAdd = {
-                showRemotes = false
-                remoteEditor = null
-                remoteEditorOpen = true
-            },
-            onEdit = { connection ->
-                showRemotes = false
-                remoteEditor = connection
-                remoteEditorOpen = true
-            },
-            onDelete = { connection -> viewModel.removeRemoteConnection(connection) },
-            onDismiss = { showRemotes = false },
-        )
-    }
-
-    if (remoteEditorOpen) {
-        RemoteEditDialog(
-            initial = remoteEditor,
-            onDismiss = {
-                remoteEditorOpen = false
-                showRemotes = true
-            },
-            onConfirm = { connection, password ->
-                viewModel.saveRemoteConnection(connection, password)
-                remoteEditorOpen = false
-                showRemotes = true
-            },
         )
     }
 

@@ -348,7 +348,7 @@ class StorageRepository(private val context: Context) {
             subtitle = "无需权限 · 存放示例文件",
         )
 
-        // 已保存的网络位置（SFTP / WebDAV / FTP）：点击直接进入，连接在「更多 → 网络位置」管理
+        // 已保存的网络位置（SFTP / WebDAV / FTP）：点击直接进入，连接在「设置 → 工具 → 网络位置」管理
         remoteStore.connections().forEach { conn ->
             out += Entry(
                 node = RemoteNode.fromUrl(conn.rootUrl, name = conn.label, isDirectory = true),

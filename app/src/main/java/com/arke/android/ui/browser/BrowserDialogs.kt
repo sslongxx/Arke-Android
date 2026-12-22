@@ -1,7 +1,9 @@
 package com.arke.android.ui.browser
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -23,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -119,12 +123,20 @@ internal fun EmptyState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_arke_folder),
-            contentDescription = null,
-            tint = c.subtle,
-            modifier = Modifier.size(44.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(c.wash),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_folder),
+                contentDescription = null,
+                tint = c.subtle,
+                modifier = Modifier.size(32.dp),
+            )
+        }
         Text("这个文件夹是空的", style = MaterialTheme.typography.titleSmall, color = c.ink)
         Text(
             text = "点右下角按钮新建文件夹，或长按项目多选后粘贴、移到回收站。",
@@ -174,13 +186,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.14.0（毛坯 · 编辑器与压缩包性能）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.15.0（毛坯 · 界面与平板适配）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.15.0：界面与平板适配——界面字号四档（小 85% / 标准 100% / 大 115% / 特大 130%，只缩放文字）、列表密度三档（紧凑 / 标准 / 舒适）、缩略图开关与默认视图；设置页重组为外观 / 浏览 / 工具 / 关于，宽屏（≥720dp）改为左侧导航 + 右侧内容；平板默认双栏；「更多」菜单瘦身，顶栏精简为搜索 / 书签与最近 / 更多，显示隐藏文件、索引重建、授权文件夹、网络位置管理与关于 / 更新说明移入设置；空状态与标签条、选择栏适配大字号。\n" +
                 "0.14.0：编辑器深化与压缩包性能——查找替换支持正则（`.*` 开关、\$1 分组引用、非法写法与超时提示）与纯文本；支持自动换行开关、自动缩进、括号与引号配对、Tab 与多行缩进；压缩包新增 zip 并行解压、最近 3 份目录树缓存（上限 30 万条）、按扩展名与 64 KB 样本判断是否压缩、256 KB 缓冲与 SAF 压缩包流式缓存。流式压缩包边读边显示列表与 RAR 整条目内存风险留待后续。\n" +
                 "0.13.0：网络位置——复用上游 arke-remote 接入 SFTP（russh + known_hosts 主机指纹校验）、WebDAV（HTTPS / HTTP）与 FTP；「存储位置」页列出已保存的连接，右上角菜单「网络位置…」可添加 / 编辑 / 删除；支持浏览、预览（文本 / Office / 图片 / RAW / SVG / EPUB / 音视频 / PDF / 压缩包只读浏览）、新建文件夹、重命名、永久删除（不进回收站）、复制 / 移动（本机 ↔ 远程、远程 ↔ 远程）、文本编辑保存（整份上传）与压缩为 zip 上传；首次连接确认主机指纹、FTP / 纯 HTTP 明文协议二次确认，密码可选经 Android Keystore 加密记住；连接与密码只保存在本机，应用平时不联网。远程压缩包暂不支持直接解压与修改（先下载到本机），SMB 未做。\n" +
                 "0.12.0：压缩包深化——新增 RAR4 / RAR5（纯 Rust 解码，支持固实包与 RAR5 分卷）与 tar.xz / tar.bz2 / tar.zst；zip / 7z / RAR 分卷可浏览解压；加密 zip / 7z 弹密码框（输错重试，RAR 加密暂不支持）；解压支持应用内选择本机目录；zip 包内可新建文件夹、添加文件、重命名、删除（整包原子重写，失败不损坏原包）；SAF 压缩包≤64 MB 复制到缓存后可浏览预览。压缩创建仍仅 zip，7z / tar 创建、加密与分卷创建、条目更新回写与增量更新留待后续。\n" +

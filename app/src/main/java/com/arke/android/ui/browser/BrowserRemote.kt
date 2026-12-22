@@ -51,7 +51,7 @@ internal fun BrowserViewModel.handleRemoteFailure(error: Throwable, place: Place
     val connection = repo.remoteStore.findByOrigin(RemoteUrls.origin(url))
     if (connection == null) {
         _state.update {
-            it.copy(message = "这个网络地址还没有保存连接，请先在「更多 → 网络位置」里添加", canUndo = false)
+            it.copy(message = "这个网络地址还没有保存连接，请先在「设置 → 工具 → 网络位置」里添加", canUndo = false)
         }
         return
     }
