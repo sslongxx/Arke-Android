@@ -9,7 +9,7 @@
 
 Arke Android 是桌面文件管理器 [Arke](https://github.com/Koimsurai/Arke) 的非官方 Android 移植版本。界面使用 Kotlin 与 Jetpack Compose 重写；排序、筛选、搜索、持久索引、压缩包处理、文本渲染、远程访问等核心能力复用上游 Rust crate（`arke-core`、`arke-formats`、`arke-remote`），由 `rust/arke-android-bridge` 以 JNI 形式链接到应用中。
 
-- 当前版本：**0.15.1**（versionCode 28）
+- 当前版本：**0.15.2**（versionCode 29）
 - 系统要求：Android 8.0（API 26）及以上
 - 处理器架构：arm64-v8a、x86_64
 - 安装包：[Releases](https://github.com/sslongxx/Arke-Android/releases)
@@ -44,6 +44,7 @@ Arke Android 是桌面文件管理器 [Arke](https://github.com/Koimsurai/Arke) 
 
 ### 界面与设置
 
+- 顶栏为 48dp 紧凑布局：左上角是「上一级」箭头（多选时变为关闭），中间是文件夹名称与路径两行小字，右侧是搜索、书签与最近、回到存储位置、刷新与更多；标签条与双栏标题条同步收紧高度。
 - 配色、字体规则、圆角与图标沿用原版 Arke：frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标与线框界面图标；设置内可选浅色 / 深色 / 跟随系统主题与 10 种强调色。
 - 界面字号提供小（85%）、标准（100%）、大（115%）、特大（130%）四档，只缩放文字并叠加在系统字体大小之上；列表密度提供紧凑 / 标准 / 舒适三档，调整列表行高、图标大小与网格列宽；列表与网格的缩略图可关闭，默认视图可选列表 / 网格 / 照片。
 - 顶栏保留搜索、书签与最近、回到存储位置、刷新与更多；「更多」菜单包含新建标签页、新建文件夹、跳转路径、回到存储位置、添加书签、固定到桌面、刷新、双栏模式、关闭当前标签页、视图、显示隐藏文件、排序，以及任务 / 回收站 / 设置。
@@ -230,7 +231,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 最低系统版本 | Android 8.0（API 26） |
 | 目标系统版本 | Android 16（API 36） |
 | 应用包名 | `com.arke.android` |
-| 当前版本 | 0.15.1（versionCode 28） |
+| 当前版本 | 0.15.2（versionCode 29） |
 | 支持架构 | arm64-v8a、x86_64 |
 
 - **存储权限**：Android 11 及以上使用「所有文件访问」权限（`MANAGE_EXTERNAL_STORAGE`），由用户在系统设置页开启；Android 8–10 申请 `READ_EXTERNAL_STORAGE` 与 `WRITE_EXTERNAL_STORAGE`。未授予时仍可使用应用专属目录，或通过 SAF 授权单个文件夹。

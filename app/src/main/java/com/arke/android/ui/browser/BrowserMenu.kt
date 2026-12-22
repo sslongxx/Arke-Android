@@ -2,6 +2,7 @@ package com.arke.android.ui.browser
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -41,8 +42,13 @@ internal fun BrowserOverflowMenu(
 ) {
     val c = Arke.colors
     Box {
-        IconButton(onClick = onOpen) {
-            Icon(painterResource(R.drawable.ic_arke_more), contentDescription = "更多", tint = c.ink)
+        IconButton(onClick = onOpen, modifier = Modifier.size(40.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_more),
+                contentDescription = "更多",
+                tint = c.ink,
+                modifier = Modifier.size(20.dp),
+            )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
             DropdownMenuItem(

@@ -60,7 +60,7 @@ data class SettingsValues(
     val indexScanning: Boolean = false,
     val indexStatus: String = "",
     val remoteCount: Int = 0,
-    val versionName: String = "0.15.1",
+    val versionName: String = "0.15.2",
 )
 
 @Composable

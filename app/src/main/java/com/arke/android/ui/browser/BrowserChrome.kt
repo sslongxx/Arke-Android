@@ -70,7 +70,7 @@ internal fun TabStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
+            .heightIn(min = 34.dp)
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -88,13 +88,13 @@ internal fun TabStrip(
                 val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
                 Row(
                     modifier = Modifier
-                        .padding(start = 3.dp, top = 5.dp)
+                        .padding(start = 3.dp, top = 4.dp)
                         .clip(shape)
                         .background(bg)
                         .then(if (active) Modifier.border(1.dp, c.line, shape) else Modifier)
                         .clickable { onSelect(tab.id) }
-                        .padding(start = 12.dp, end = if (tabs.size > 1) 2.dp else 12.dp)
-                        .heightIn(min = 35.dp),
+                        .padding(start = 10.dp, end = if (tabs.size > 1) 2.dp else 10.dp)
+                        .heightIn(min = 30.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -103,35 +103,35 @@ internal fun TabStrip(
                         color = fg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 128.dp),
+                        modifier = Modifier.widthIn(max = 112.dp),
                     )
                     if (tabs.size > 1) {
-                        IconButton(onClick = { onClose(tab.id) }, modifier = Modifier.size(24.dp)) {
+                        IconButton(onClick = { onClose(tab.id) }, modifier = Modifier.size(22.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_arke_close),
                                 contentDescription = "关闭标签页",
                                 tint = c.muted,
-                                modifier = Modifier.size(12.dp),
+                                modifier = Modifier.size(10.dp),
                             )
                         }
                     }
                 }
             }
-            IconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onAdd, modifier = Modifier.size(30.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arke_plus),
                     contentDescription = "新建标签页",
                     tint = c.muted,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
-        IconButton(onClick = onToggleDual, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onToggleDual, modifier = Modifier.size(32.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_arke_split),
                 contentDescription = if (dualMode) "退出双栏模式" else "双栏模式",
                 tint = if (dualMode) c.signal else c.muted,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -152,20 +152,20 @@ internal fun PaneHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onActivate)
-                .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(if (active) c.signal else c.subtle),
             )
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = state.placeName,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (active) c.ink else c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -178,11 +178,11 @@ internal fun PaneHeader(
                     overflow = TextOverflow.MiddleEllipsis,
                 )
             }
-            IconButton(onClick = onJump, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onJump, modifier = Modifier.size(30.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arke_copy_path),
                     contentDescription = "跳转路径",
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(15.dp),
                     tint = c.muted,
                 )
             }

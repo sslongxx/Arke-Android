@@ -10,17 +10,22 @@ import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -35,8 +40,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,9 +49,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -247,40 +252,71 @@ fun BrowserScreen(
                     onClose = { viewModel.closeSearch(activePaneId) },
                 )
             } else {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = c.ground,
-                        titleContentColor = c.ink,
-                        navigationIconContentColor = c.ink,
-                        actionIconContentColor = c.ink,
-                    ),
-                    navigationIcon = {
+                // 紧凑顶栏（参照 MT 的高度）：左侧「上一级 / 退出多选」，中间名称 + 路径两行小字，
+                // 右侧搜索 / 书签 / 回到存储位置 / 刷新 / 更多；高度 48dp，比原来的 Material 顶栏矮一截。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.ground)
+                        .statusBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         when {
-                            activeHasSelection -> IconButton(onClick = { viewModel.clearSelection(activePaneId) }) {
-                                Icon(painterResource(R.drawable.ic_arke_close), contentDescription = "退出多选", tint = c.ink)
+                            activeHasSelection -> IconButton(
+                                onClick = { viewModel.clearSelection(activePaneId) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arke_close),
+                                    contentDescription = "退出多选",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
 
-                            activeState.canGoUp -> IconButton(onClick = { viewModel.goUp(activePaneId) }) {
-                                Icon(painterResource(R.drawable.ic_arke_arrow_left), contentDescription = "返回上级", tint = c.ink)
+                            activeState.canGoUp -> IconButton(
+                                onClick = { viewModel.goUp(activePaneId) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arke_arrow_up),
+                                    contentDescription = "返回上一级目录",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
+
+                            else -> Spacer(Modifier.width(8.dp))
                         }
-                    },
-                    title = {
                         if (activeHasSelection) {
                             Text(
                                 text = "已选 ${selectedEntries.size} 项",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = c.ink,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp),
                             )
                         } else {
                             Column(
-                                modifier = Modifier.clickable {
-                                    if (!activeState.isVolumesPlace) jumpPaneId = activePaneId
-                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        if (!activeState.isVolumesPlace) jumpPaneId = activePaneId
+                                    }
+                                    .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                             ) {
                                 Text(
                                     text = activeState.placeName,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = c.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -294,26 +330,52 @@ fun BrowserScreen(
                                 )
                             }
                         }
-                    },
-                    actions = {
                         if (activeHasSelection) {
-                            IconButton(onClick = { viewModel.selectAll(activePaneId) }) {
-                                Icon(Icons.Filled.SelectAll, contentDescription = "全选")
+                            IconButton(
+                                onClick = { viewModel.selectAll(activePaneId) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SelectAll,
+                                    contentDescription = "全选",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         } else {
-                            IconButton(onClick = { viewModel.openSearch(activePaneId) }) {
-                                Icon(painterResource(R.drawable.ic_arke_search), contentDescription = "搜索", tint = c.ink)
+                            IconButton(onClick = { viewModel.openSearch(activePaneId) }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arke_search),
+                                    contentDescription = "搜索",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
-                            IconButton(onClick = { showPlaces = true }) {
-                                Icon(painterResource(R.drawable.ic_arke_pin), contentDescription = "书签与最近", tint = c.ink)
+                            IconButton(onClick = { showPlaces = true }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arke_pin),
+                                    contentDescription = "书签与最近",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                             if (!ui.dualMode && !activeState.isVolumesPlace) {
-                                IconButton(onClick = { viewModel.goHome(activePaneId) }) {
-                                    Icon(Icons.Filled.Home, contentDescription = "存储位置")
+                                IconButton(onClick = { viewModel.goHome(activePaneId) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arke_drive),
+                                        contentDescription = "存储位置",
+                                        tint = c.ink,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                             }
-                            IconButton(onClick = { viewModel.refreshActiveTab() }) {
-                                Icon(painterResource(R.drawable.ic_arke_refresh), contentDescription = "刷新", tint = c.ink)
+                            IconButton(onClick = { viewModel.refreshActiveTab() }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arke_refresh),
+                                    contentDescription = "刷新",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                             BrowserOverflowMenu(
                                 expanded = menuOpen,
@@ -331,8 +393,8 @@ fun BrowserScreen(
                                 onOpenSettings = onOpenSettings,
                             )
                         }
-                    },
-                )
+                    }
+                }
             }
         },
         bottomBar = {

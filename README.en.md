@@ -9,7 +9,7 @@
 
 Arke Android is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.15.1** (versionCode 28)
+- Current version: **0.15.2** (versionCode 29)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/Arke-Android/releases)
@@ -44,6 +44,7 @@ This project is not affiliated with the upstream Arke project and is maintained 
 
 ### Interface and settings
 
+- The top bar is a compact 48dp row: an up-one-level arrow at the top-left (a close button while selecting), the folder name and path as two small lines, and search, bookmarks and recents, back to storage, refresh, and the overflow button on the right. The tab strip and dual-pane header are tightened to match.
 - Colors, typography, corner radii, and icons follow upstream Arke: frame / paper / overlay layers, accent-tinted selection, colored file-type icons, and outline interface icons. Settings offers light / dark / follow-system themes and 10 accent colors.
 - Interface text has four sizes (small 85%, standard 100%, large 115%, extra large 130%) that scale text only, on top of the system font size. List density has three levels (compact / standard / comfortable) that adjust row height, icon size, and grid column width. Thumbnails in lists and grids can be turned off, and the default view can be list, grid, or photo.
 - The top bar keeps search, bookmarks and recents, back to storage, refresh, and the overflow button. The overflow menu holds new tab, new folder, path jump, back to storage, add bookmark, pin to home screen, refresh, dual-pane mode, close current tab, view, show hidden files, sort, plus tasks, trash, and settings.
@@ -230,7 +231,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.arke.android` |
-| Current version | 0.15.1 (versionCode 28) |
+| Current version | 0.15.2 (versionCode 29) |
 | Supported ABIs | arm64-v8a, x86_64 |
 
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.
