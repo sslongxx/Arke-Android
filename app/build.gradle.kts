@@ -24,15 +24,15 @@ val releaseKeyAlias = signingValue("keyAlias", "ARKE_KEY_ALIAS")
 val releaseKeyPassword = signingValue("keyPassword", "ARKE_KEY_PASSWORD")
 
 android {
-    namespace = "com.arke.android"
+    namespace = "com.lx.manager"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.arke.android"
+        applicationId = "com.lx.manager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.16.1"
+        versionCode = 32
+        versionName = "0.17.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

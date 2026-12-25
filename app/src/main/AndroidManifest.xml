@@ -39,7 +39,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- 设为打开方式：在系统文件管理器/其他应用里「打开方式」选择 Arke -->
+            <!-- 设为打开方式：在系统文件管理器/其他应用里「打开方式」选择 LX管理器 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -53,7 +53,7 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
 
-            <!-- 分享目标：其他应用「分享」给 Arke，接收后保存到 下载/Arke -->
+            <!-- 分享目标：其他应用「分享」给 LX管理器，接收后保存到 下载/LX -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

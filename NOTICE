@@ -11,9 +11,11 @@ of the license requires.
 
 ------------------------------------------------------------------------
 
-Arke Android — modified version
+LX管理器 (LxManager) — modified version
 Copyright (C) 2026 sslongxx
-https://github.com/sslongxx/Arke-Android
+https://github.com/sslongxx/LxManager
+
+Renamed from "Arke Android" to "LX管理器" in version 0.17.0 (application ID com.lx.manager).
 
 Based on Arke (https://github.com/Koimsurai/Arke), Copyright (C) 2026 Koimsurai, licensed under
 the GNU Affero General Public License, version 3 only.

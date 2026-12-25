@@ -3,6 +3,17 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.17.0] — 2026-12-25
+
+项目更名为 **LX管理器**（仓库 `LxManager`），应用名、包名与文档标识统一更新；功能沿用 0.16.1，图标暂保持不变。
+
+### 更名
+- **应用名**：`strings.xml` 的 `app_name` 改为「LX管理器」；关于对话框、设置页版本信息、任务通知标题、桌面快捷方式名称、分享保存目录（`下载/LX`、应用专属 `LX`）与回收站目录（`LxTrash`）同步调整；界面中的「Arke 原生」阅读器改称「原生阅读」。
+- **包名**：Kotlin 源码与测试从 `com.arke.android` 迁移到 `com.lx.manager`（目录 `app/src/{main,test}/java/com/lx/manager`），`namespace` 与 `applicationId` 均改为 `com.lx.manager`。**包名变化后无法覆盖安装 0.16.1 及更早版本**，需先卸载旧版，旧数据不会迁移。
+- **仓库与文档**：GitHub 仓库改名为 `sslongxx/LxManager`；README、README.en、NOTICE、THIRD_PARTY_NOTICES、docs 与示例文档中的项目名称及链接同步更新；保留基于 Arke 内核与素材的署名与 AGPL-3.0-only 许可说明。
+- 图标资源未改动（后续单独设计替换）；Rust 桥接 crate 与 `libarke_android.so` 名称保持内部不变。
+- 版本号 `0.17.0`（versionCode 32）。
+
 ## [0.16.1] — 2026-12-22
 
 真机 UI 测试报告（`0.15.2`，iFLYTEK CB-C6-STU / Android 9）发现问题的修复。
@@ -283,7 +294,7 @@
 ### 新增
 - **分享给 Arke**（`ACTION_SEND` / `ACTION_SEND_MULTIPLE`）：其他应用分享文件或纯文本时可选 Arke。
   接收走任务中心（新任务类型 `TaskKind.RECEIVE`「接收」），可在通知里看进度与取消；
-  有「所有文件访问」时保存到 `下载/Arke`，否则退回应用专属目录 `Android/data/com.arke.android/files/Arke`（无需权限）；
+  有「所有文件访问」时保存到 `下载/Arke`，否则退回应用专属目录 `Android/data/com.lx.manager/files/Arke`（无需权限）；
   重名自动加序号，纯文本存为 `分享文本-yyyyMMdd-HHmmss.txt`，取消时未写完的半成品会删掉。
 - **设为打开方式**（`ACTION_VIEW` `content://` / `file://`）：系统文件管理器或其他应用的「打开方式」里可选 Arke。
   可预览的类型直接打开预览（`content://` 用单文件 SAF 节点只读打开，不落盘复制）；暂不支持的类型，
@@ -503,13 +514,13 @@
 
 ---
 
-[0.13.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.13.0
-[0.12.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.12.0
-[0.11.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.11.1
-[0.11.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.11.0
-[0.10.3]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.3
-[0.10.2]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.2
-[0.10.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.1
-[0.10.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.10.0
-[0.9.1]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.1
-[0.9.0]: https://github.com/sslongxx/Arke-Android/releases/tag/v0.9.0
+[0.13.0]: https://github.com/sslongxx/LxManager/releases/tag/v0.13.0
+[0.12.0]: https://github.com/sslongxx/LxManager/releases/tag/v0.12.0
+[0.11.1]: https://github.com/sslongxx/LxManager/releases/tag/v0.11.1
+[0.11.0]: https://github.com/sslongxx/LxManager/releases/tag/v0.11.0
+[0.10.3]: https://github.com/sslongxx/LxManager/releases/tag/v0.10.3
+[0.10.2]: https://github.com/sslongxx/LxManager/releases/tag/v0.10.2
+[0.10.1]: https://github.com/sslongxx/LxManager/releases/tag/v0.10.1
+[0.10.0]: https://github.com/sslongxx/LxManager/releases/tag/v0.10.0
+[0.9.1]: https://github.com/sslongxx/LxManager/releases/tag/v0.9.1
+[0.9.0]: https://github.com/sslongxx/LxManager/releases/tag/v0.9.0

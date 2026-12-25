@@ -1,18 +1,18 @@
-# Arke Android
+# LX Manager
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-c2410c)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/sslongxx/Arke-Android)](https://github.com/sslongxx/Arke-Android/releases)
-[![CI](https://github.com/sslongxx/Arke-Android/actions/workflows/ci.yml/badge.svg)](https://github.com/sslongxx/Arke-Android/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/sslongxx/LxManager)](https://github.com/sslongxx/LxManager/releases)
+[![CI](https://github.com/sslongxx/LxManager/actions/workflows/ci.yml/badge.svg)](https://github.com/sslongxx/LxManager/actions/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84)](https://developer.android.com)
 
 [简体中文](README.md) | English
 
-Arke Android is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
+LX Manager (repository `LxManager`; Chinese name 「LX管理器」) is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.16.1** (versionCode 31)
+- Current version: **0.17.0** (versionCode 32)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
-- Downloads: [Releases](https://github.com/sslongxx/Arke-Android/releases)
+- Downloads: [Releases](https://github.com/sslongxx/LxManager/releases)
 - License: AGPL-3.0-only
 
 This project is not affiliated with the upstream Arke project and is maintained independently as a community port.
@@ -231,10 +231,12 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | --- | --- |
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
-| Application ID | `com.arke.android` |
-| Current version | 0.16.1 (versionCode 31) |
+| Application ID | `com.lx.manager` |
+| Current version | 0.17.0 (versionCode 32) |
+| Upgrading from older versions | Since 0.17.0 the application ID is `com.lx.manager`; uninstall 0.16.1 or earlier first, as data is not migrated |
 | Supported ABIs | arm64-v8a, x86_64 |
 
+- **Upgrading**: Starting with 0.17.0 the app is named 「LX管理器」 (LX Manager) and uses the application ID `com.lx.manager`. It cannot be installed over older `com.arke.android` builds; uninstall the old app first (settings, data, and trash are not migrated).
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.
 - **Network**: Since 0.13.0 the app declares `INTERNET`, used only when the user adds and opens an SFTP / WebDAV / FTP connection. Local and SAF browsing, previews, compression, and background tasks do not access the network. Manifest merging adds `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, and `RECEIVE_BOOT_COMPLETED` from WorkManager.
 - **Foreground service and notifications**: Long-running tasks use a `dataSync` foreground service with progress notifications. Android 13 and later require notification permission.

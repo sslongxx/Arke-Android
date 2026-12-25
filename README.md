@@ -1,18 +1,18 @@
-# Arke Android
+# LX管理器
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-c2410c)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/sslongxx/Arke-Android)](https://github.com/sslongxx/Arke-Android/releases)
-[![CI](https://github.com/sslongxx/Arke-Android/actions/workflows/ci.yml/badge.svg)](https://github.com/sslongxx/Arke-Android/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/sslongxx/LxManager)](https://github.com/sslongxx/LxManager/releases)
+[![CI](https://github.com/sslongxx/LxManager/actions/workflows/ci.yml/badge.svg)](https://github.com/sslongxx/LxManager/actions/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84)](https://developer.android.com)
 
 简体中文 | [English](README.en.md)
 
-Arke Android 是桌面文件管理器 [Arke](https://github.com/Koimsurai/Arke) 的非官方 Android 移植版本。界面使用 Kotlin 与 Jetpack Compose 重写；排序、筛选、搜索、持久索引、压缩包处理、文本渲染、远程访问等核心能力复用上游 Rust crate（`arke-core`、`arke-formats`、`arke-remote`），由 `rust/arke-android-bridge` 以 JNI 形式链接到应用中。
+LX管理器（仓库 `LxManager`）是桌面文件管理器 [Arke](https://github.com/Koimsurai/Arke) 的非官方 Android 移植版本。界面使用 Kotlin 与 Jetpack Compose 重写；排序、筛选、搜索、持久索引、压缩包处理、文本渲染、远程访问等核心能力复用上游 Rust crate（`arke-core`、`arke-formats`、`arke-remote`），由 `rust/arke-android-bridge` 以 JNI 形式链接到应用中。
 
-- 当前版本：**0.16.1**（versionCode 31）
+- 当前版本：**0.17.0**（versionCode 32）
 - 系统要求：Android 8.0（API 26）及以上
 - 处理器架构：arm64-v8a、x86_64
-- 安装包：[Releases](https://github.com/sslongxx/Arke-Android/releases)
+- 安装包：[Releases](https://github.com/sslongxx/LxManager/releases)
 - 许可协议：AGPL-3.0-only
 
 本项目与 Arke 官方无关，是社区维护的非官方移植项目。
@@ -231,10 +231,12 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | --- | --- |
 | 最低系统版本 | Android 8.0（API 26） |
 | 目标系统版本 | Android 16（API 36） |
-| 应用包名 | `com.arke.android` |
-| 当前版本 | 0.16.1（versionCode 31） |
+| 应用包名 | `com.lx.manager` |
+| 当前版本 | 0.17.0（versionCode 32） |
+| 旧版升级 | 0.17.0 起包名改为 `com.lx.manager`，需先卸载 0.16.1 及更早版本，数据不会自动迁移 |
 | 支持架构 | arm64-v8a、x86_64 |
 
+- **升级说明**：0.17.0 起应用名改为「LX管理器」、包名改为 `com.lx.manager`，与旧版 `com.arke.android` 不是同一个应用，不能覆盖安装；先卸载旧版再安装（旧数据、设置与回收站不会迁移）。
 - **存储权限**：Android 11 及以上使用「所有文件访问」权限（`MANAGE_EXTERNAL_STORAGE`），由用户在系统设置页开启；Android 8–10 申请 `READ_EXTERNAL_STORAGE` 与 `WRITE_EXTERNAL_STORAGE`。未授予时仍可使用应用专属目录，或通过 SAF 授权单个文件夹。
 - **网络权限**：0.13.0 起声明 `INTERNET`，仅在用户添加并打开 SFTP / WebDAV / FTP 连接时使用。本机与 SAF 的浏览、预览、压缩和后台任务不访问网络。WorkManager 的清单合并会附带 `ACCESS_NETWORK_STATE`、`WAKE_LOCK` 和 `RECEIVE_BOOT_COMPLETED`。
 - **前台服务与通知**：复制、移动、删除、压缩、解压等长任务使用 `dataSync` 前台服务，并在通知栏显示进度；Android 13 及以上需要通知权限。
