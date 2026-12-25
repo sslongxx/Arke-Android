@@ -10,10 +10,13 @@ import com.lx.manager.core.files.SortColumn
 import com.lx.manager.core.files.SortOrder
 import com.lx.manager.core.media.Thumbnails
 import com.lx.manager.core.prefs.AppSettings
+import com.lx.manager.core.prefs.EntryRef
+import com.lx.manager.core.prefs.PinnedStore
 import com.lx.manager.core.prefs.FolderPrefsStore
 import com.lx.manager.core.prefs.PlaceRef
 import com.lx.manager.core.prefs.PlacesStore
 import com.lx.manager.core.prefs.SessionStore
+import com.lx.manager.core.prefs.ShelfStore
 import com.lx.manager.core.prefs.ViewMode
 import com.lx.manager.core.remote.RemoteUrls
 import com.lx.manager.core.storage.AllFilesAccess
@@ -48,6 +51,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val repo = StorageRepository(application.applicationContext)
     private val folderPrefs = FolderPrefsStore(application.applicationContext)
     private val placesStore = PlacesStore(application.applicationContext)
+    private val pinnedStore = PinnedStore(application.applicationContext)
+    private val shelfStore = ShelfStore(application.applicationContext)
     internal val settings = AppSettings(application.applicationContext)
     internal val sessionStore = SessionStore(application.applicationContext)
 
@@ -82,6 +87,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             bookmarks = placesStore.bookmarks,
             recents = placesStore.recents,
             searchHistory = settings.recentQueries(),
+            pinned = pinnedStore.pinned,
+            shelf = shelfStore.items,
             remoteConnections = repo.remoteStore.connections(),
         ),
     )
@@ -359,6 +366,139 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         settings.showHidden = value
         panes.keys.toList().forEach { refresh(it) }
         saveSession()
+    }
+
+    // ───────────── 收藏置顶 / 暂存架 ─────────────
+
+    /** 当前文件夹是否已收藏置顶。 */
+    fun isCurrentFolderPinned(paneId: Int = activePaneId()): Boolean {
+        val place = currentFolder(paneId) ?: return false
+        val key = place.node.key
+        return _state.value.pinned.any { it.key == key }
+    }
+
+    /** 当前选中项是否全部已置顶（「全部取消置顶」按钮文案用）。 */
+    fun selectedAllPinned(paneId: Int = activePaneId()): Boolean {
+        val entries = selectedEntriesFor(paneId)
+        if (entries.isEmpty()) return false
+        val keys = _state.value.pinned.mapTo(HashSet()) { it.key }
+        return entries.all { it.node.key in keys }
+    }
+
+    /** 把选中的文件 / 文件夹加入或移出收藏置顶。 */
+    fun togglePinSelected(paneId: Int = activePaneId()) {
+        val entries = selectedEntriesFor(paneId)
+        if (entries.isEmpty()) return
+        val refs = entries.mapNotNull { EntryRef.from(it) }
+        if (refs.isEmpty()) return
+        val keys = refs.mapTo(HashSet()) { it.key }
+        val allPinned = keys.all { key -> pinnedStore.pinned.any { it.key == key } }
+        val message = if (allPinned) {
+            pinnedStore.removeAll(keys)
+            "已取消置顶 ${refs.size} 项"
+        } else {
+            pinnedStore.addAll(refs)
+            "已置顶 ${refs.size} 项，始终显示在列表最前"
+        }
+        pane(paneId).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
+        _state.update { it.copy(pinned = pinnedStore.pinned, message = message, canUndo = false) }
+    }
+
+    /** 在「更多」菜单里收藏 / 取消收藏当前文件夹。 */
+    fun togglePinCurrentFolder(paneId: Int = activePaneId()) {
+        val place = currentFolder(paneId) ?: return
+        val ref = EntryRef.fromNode(place.node, place.displayName) ?: return
+        val pinned = pinnedStore.pinned.any { it.key == ref.key }
+        val message = if (pinned) {
+            pinnedStore.remove(ref.key)
+            "已取消置顶「${ref.name}」"
+        } else {
+            pinnedStore.addAll(listOf(ref))
+            "已置顶「${ref.name}」，会出现在首页与列表最前"
+        }
+        _state.update { it.copy(pinned = pinnedStore.pinned, message = message, canUndo = false) }
+    }
+
+    fun removePin(key: String) {
+        pinnedStore.remove(key)
+        _state.update { it.copy(pinned = pinnedStore.pinned) }
+    }
+
+    /** 把选中的项加入暂存架（不清空已有项，不移动原文件）。 */
+    fun addSelectedToShelf(paneId: Int = activePaneId()) {
+        val entries = selectedEntriesFor(paneId)
+        if (entries.isEmpty()) return
+        val refs = entries.mapNotNull { EntryRef.from(it) }
+        val added = shelfStore.addAll(refs)
+        val message = if (added > 0) {
+            "已加入暂存架 $added 项，可从「更多 → 暂存架」查看"
+        } else {
+            "所选项目已在暂存架中"
+        }
+        pane(paneId).state.update { it.copy(selectedKeys = emptySet(), selectionAnchorKey = null) }
+        _state.update { it.copy(shelf = shelfStore.items, message = message, canUndo = false) }
+    }
+
+    fun removeFromShelf(key: String) {
+        shelfStore.remove(key)
+        _state.update { it.copy(shelf = shelfStore.items) }
+    }
+
+    fun clearShelf() {
+        shelfStore.clear()
+        _state.update { it.copy(shelf = emptyList()) }
+    }
+
+    /** 把暂存架里的项复制 / 移动到活动栏的当前文件夹；原文件解析失败时跳过。 */
+    fun pasteShelf(move: Boolean) {
+        val refs = _state.value.shelf
+        if (refs.isEmpty()) return
+        val paneId = activePaneId()
+        if (currentFolder(paneId) == null) {
+            _state.update { it.copy(message = "请先进入目标文件夹，再粘贴暂存架", canUndo = false) }
+            return
+        }
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) {
+                refs.mapNotNull { ref -> runCatching { repo.resolveEntryRef(ref) }.getOrNull() }
+            }
+            if (entries.isEmpty()) {
+                _state.update {
+                    it.copy(message = "暂存架里的项目已找不到，可能已被移动或删除", canUndo = false)
+                }
+                return@launch
+            }
+            pasteInto(paneId, Clipboard(entries, move))
+        }
+    }
+
+    /** 打开置顶条 / 暂存架里的项目：文件夹跳转过去，文件直接预览。 */
+    fun openEntryRef(paneId: Int, ref: EntryRef) {
+        viewModelScope.launch {
+            val entry = withContext(Dispatchers.IO) { runCatching { repo.resolveEntryRef(ref) }.getOrNull() }
+            if (entry == null) {
+                _state.update {
+                    it.copy(message = "找不到「${ref.name}」：位置可能已移动或删除", canUndo = false)
+                }
+                return@launch
+            }
+            if (entry.requiresAllFilesAccess && !_state.value.permissionGranted) {
+                _state.update {
+                    it.copy(message = "打开「${ref.name}」需要先授予「所有文件访问」权限", canUndo = false)
+                }
+                return@launch
+            }
+            if (entry.isDirectory) {
+                val folder = repo.enter(Place.Volumes, entry)
+                if (folder == null) {
+                    _state.update { it.copy(message = "找不到「${ref.name}」", canUndo = false) }
+                } else {
+                    jumpTo(paneId, folder)
+                }
+            } else {
+                _systemEvents.trySend(SystemUiEvent.ShowPreview(entry))
+            }
+        }
     }
 
     // ───────────── 书签 / 最近 ─────────────

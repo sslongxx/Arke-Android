@@ -46,6 +46,7 @@ import com.lx.manager.core.prefs.PdfReaderChoice
 import com.lx.manager.core.prefs.ToolbarAction
 import com.lx.manager.core.prefs.UiScale
 import com.lx.manager.core.prefs.ViewMode
+import com.lx.manager.core.prefs.WallpaperScrim
 import com.lx.manager.ui.theme.Arke
 import com.lx.manager.ui.theme.ArkePaper
 import com.lx.manager.ui.theme.ThemeMode
@@ -69,6 +70,9 @@ fun SettingsScreen(
     onAccentChange: (String) -> Unit,
     onUiScaleChange: (UiScale) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
+    onPickWallpaper: () -> Unit,
+    onRemoveWallpaper: () -> Unit,
+    onWallpaperScrimChange: (WallpaperScrim) -> Unit,
     onDefaultViewChange: (ViewMode) -> Unit,
     onShowHiddenChange: (Boolean) -> Unit,
     onShowThumbnailsChange: (Boolean) -> Unit,
@@ -182,6 +186,9 @@ fun SettingsScreen(
                             onAccentChange = onAccentChange,
                             onUiScaleChange = onUiScaleChange,
                             onListDensityChange = onListDensityChange,
+                            onPickWallpaper = onPickWallpaper,
+                            onRemoveWallpaper = onRemoveWallpaper,
+                            onWallpaperScrimChange = onWallpaperScrimChange,
                             onDefaultViewChange = onDefaultViewChange,
                             onShowHiddenChange = onShowHiddenChange,
                             onShowThumbnailsChange = onShowThumbnailsChange,
@@ -242,6 +249,9 @@ fun SettingsScreen(
                         onAccentChange = onAccentChange,
                         onUiScaleChange = onUiScaleChange,
                         onListDensityChange = onListDensityChange,
+                        onPickWallpaper = onPickWallpaper,
+                        onRemoveWallpaper = onRemoveWallpaper,
+                        onWallpaperScrimChange = onWallpaperScrimChange,
                         onDefaultViewChange = onDefaultViewChange,
                         onShowHiddenChange = onShowHiddenChange,
                         onShowThumbnailsChange = onShowThumbnailsChange,
@@ -273,6 +283,9 @@ private fun SettingsContent(
     onAccentChange: (String) -> Unit,
     onUiScaleChange: (UiScale) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
+    onPickWallpaper: () -> Unit,
+    onRemoveWallpaper: () -> Unit,
+    onWallpaperScrimChange: (WallpaperScrim) -> Unit,
     onDefaultViewChange: (ViewMode) -> Unit,
     onShowHiddenChange: (Boolean) -> Unit,
     onShowThumbnailsChange: (Boolean) -> Unit,
@@ -298,6 +311,9 @@ private fun SettingsContent(
                 onAccentChange = onAccentChange,
                 onUiScaleChange = onUiScaleChange,
                 onListDensityChange = onListDensityChange,
+                onPickWallpaper = onPickWallpaper,
+                onRemoveWallpaper = onRemoveWallpaper,
+                onWallpaperScrimChange = onWallpaperScrimChange,
             )
         }
         if (only == null || only == SettingsTab.BROWSING) {

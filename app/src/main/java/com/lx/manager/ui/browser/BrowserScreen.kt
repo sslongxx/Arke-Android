@@ -61,6 +61,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.lx.manager.R
 import com.lx.manager.core.prefs.ToolbarAction
+import com.lx.manager.core.prefs.WallpaperScrim
 import com.lx.manager.core.storage.AllFilesAccess
 import com.lx.manager.core.storage.Entry
 import com.lx.manager.core.storage.LocalNode
@@ -74,6 +75,7 @@ import com.lx.manager.ui.theme.Arke
 import com.lx.manager.ui.theme.ArkeDialog
 import com.lx.manager.ui.theme.ArkePrimaryButton
 import com.lx.manager.ui.theme.ArkeTextButton
+import com.lx.manager.ui.theme.rememberWallpaper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +84,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BrowserScreen(
     viewModel: BrowserViewModel,
+    wallpaperPath: String?,
+    wallpaperScrim: WallpaperScrim,
     onPreview: (Entry) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -105,7 +109,9 @@ fun BrowserScreen(
         it.status == TaskStatus.RUNNING || it.status == TaskStatus.WAITING_CONFLICT
     } ?: tasks.firstOrNull { it.status == TaskStatus.QUEUED }
     val queuedTaskCount = tasks.count { it.status == TaskStatus.QUEUED }
+    val wallpaper = rememberWallpaper(wallpaperPath)
     var showPlaces by remember { mutableStateOf(false) }
+    var showShelf by remember { mutableStateOf(false) }
     var jumpPaneId by remember { mutableStateOf<Int?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var showNewFolder by remember { mutableStateOf(false) }
@@ -117,6 +123,9 @@ fun BrowserScreen(
     val selectedEntries = remember(activeState.visibleEntries, activeState.selectedKeys) {
         activeState.visibleEntries.filter { !it.requiresAllFilesAccess && it.node.key in activeState.selectedKeys }
     }
+    val pinnedKeys = remember(ui.pinned) { ui.pinned.mapTo(HashSet()) { it.key } }
+    val selectedAllPinned = selectedEntries.isNotEmpty() && selectedEntries.all { it.node.key in pinnedKeys }
+    val currentFolderPinned = ui.pinned.any { it.key == viewModel.currentFolder(activePaneId)?.node?.key }
 
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -364,6 +373,7 @@ fun BrowserScreen(
                                 onOpenTasks = onOpenTasks,
                                 onOpenTrash = onOpenTrash,
                                 onOpenSettings = onOpenSettings,
+                                onOpenShelf = { showShelf = true },
                             )
                             BrowserOverflowMenu(
                                 expanded = menuOpen,
@@ -379,6 +389,9 @@ fun BrowserScreen(
                                 onOpenTasks = onOpenTasks,
                                 onOpenTrash = onOpenTrash,
                                 onOpenSettings = onOpenSettings,
+                                isCurrentFolderPinned = currentFolderPinned,
+                                onTogglePinCurrent = { viewModel.togglePinCurrentFolder(activePaneId) },
+                                onOpenShelf = { showShelf = true },
                             )
                         }
                     }
@@ -412,6 +425,9 @@ fun BrowserScreen(
                     onShare = { shareEntries(selectedEntries) },
                     onCompress = viewModel::compressSelected,
                     onProperties = { propertiesTarget = selectedEntries.firstOrNull() },
+                    allPinned = selectedAllPinned,
+                    onTogglePin = { viewModel.togglePinSelected(activePaneId) },
+                    onAddShelf = { viewModel.addSelectedToShelf(activePaneId) },
                 )
 
                 !activeState.searchOpen && ui.clipboard != null -> ClipboardBar(
@@ -480,6 +496,11 @@ fun BrowserScreen(
                                 paneId = first,
                                 active = first == activePaneId,
                                 dualPane = true,
+                                wallpaper = wallpaper,
+                                wallpaperScrim = wallpaperScrim,
+                                pinnedKeys = pinnedKeys,
+                                onOpenPin = { ref -> viewModel.openEntryRef(first, ref) },
+                                onRemovePin = viewModel::removePin,
                                 onPreview = onPreview,
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
@@ -495,6 +516,11 @@ fun BrowserScreen(
                                 paneId = second,
                                 active = second == activePaneId,
                                 dualPane = true,
+                                wallpaper = wallpaper,
+                                wallpaperScrim = wallpaperScrim,
+                                pinnedKeys = pinnedKeys,
+                                onOpenPin = { ref -> viewModel.openEntryRef(second, ref) },
+                                onRemovePin = viewModel::removePin,
                                 onPreview = onPreview,
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
@@ -512,6 +538,11 @@ fun BrowserScreen(
                                 paneId = first,
                                 active = first == activePaneId,
                                 dualPane = true,
+                                wallpaper = wallpaper,
+                                wallpaperScrim = wallpaperScrim,
+                                pinnedKeys = pinnedKeys,
+                                onOpenPin = { ref -> viewModel.openEntryRef(first, ref) },
+                                onRemovePin = viewModel::removePin,
                                 onPreview = onPreview,
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
@@ -527,6 +558,11 @@ fun BrowserScreen(
                                 paneId = second,
                                 active = second == activePaneId,
                                 dualPane = true,
+                                wallpaper = wallpaper,
+                                wallpaperScrim = wallpaperScrim,
+                                pinnedKeys = pinnedKeys,
+                                onOpenPin = { ref -> viewModel.openEntryRef(second, ref) },
+                                onRemovePin = viewModel::removePin,
                                 onPreview = onPreview,
                                 onRequestJump = { jumpPaneId = it },
                                 onRequestPermission = { requestAllFilesAccess() },
@@ -546,6 +582,11 @@ fun BrowserScreen(
                         paneId = paneId,
                         active = true,
                         dualPane = false,
+                        wallpaper = wallpaper,
+                        wallpaperScrim = wallpaperScrim,
+                        pinnedKeys = pinnedKeys,
+                        onOpenPin = { ref -> viewModel.openEntryRef(paneId, ref) },
+                        onRemovePin = viewModel::removePin,
                         onPreview = onPreview,
                         onRequestJump = { jumpPaneId = it },
                         onRequestPermission = { requestAllFilesAccess() },
@@ -673,6 +714,28 @@ fun BrowserScreen(
         )
     }
 
+    if (showShelf) {
+        ShelfSheet(
+            items = ui.shelf,
+            canPaste = !activeState.isVolumesPlace,
+            onCopyHere = {
+                showShelf = false
+                viewModel.pasteShelf(move = false)
+            },
+            onMoveHere = {
+                showShelf = false
+                viewModel.pasteShelf(move = true)
+            },
+            onOpen = { ref ->
+                showShelf = false
+                viewModel.openEntryRef(activePaneId, ref)
+            },
+            onRemove = viewModel::removeFromShelf,
+            onClear = viewModel::clearShelf,
+            onDismiss = { showShelf = false },
+        )
+    }
+
     jumpPaneId?.let { paneId ->
         val paneState = viewModel.paneFlow(paneId).value
         PathJumpDialog(
@@ -715,6 +778,7 @@ private fun ToolbarActionButtons(
     onOpenTasks: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenShelf: () -> Unit,
 ) {
     val c = Arke.colors
     val selected = actions.toSet()
@@ -768,6 +832,10 @@ private fun ToolbarActionButtons(
             }
 
             ToolbarAction.SORT -> SortToolbarMenuButton(viewModel = viewModel, activeState = activeState, activePaneId = activePaneId)
+
+            ToolbarAction.SHELF -> IconButton(onClick = onOpenShelf, modifier = Modifier.size(40.dp)) {
+                ToolbarIcon(R.drawable.ic_arke_layers, action.label, c.ink)
+            }
 
             ToolbarAction.TASKS -> IconButton(onClick = onOpenTasks, modifier = Modifier.size(40.dp)) {
                 ToolbarIcon(R.drawable.ic_arke_clock, action.label, c.ink)

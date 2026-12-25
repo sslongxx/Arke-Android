@@ -1,6 +1,7 @@
 package com.lx.manager.ui.browser
 
 import com.lx.manager.core.files.SortOrder
+import com.lx.manager.core.prefs.EntryRef
 import com.lx.manager.core.prefs.PlaceRef
 import com.lx.manager.core.remote.RemoteConnection
 import com.lx.manager.core.prefs.ViewMode
@@ -98,6 +99,9 @@ data class BrowserUiState(
     val bookmarks: List<PlaceRef> = emptyList(),
     val recents: List<PlaceRef> = emptyList(),
     val searchHistory: List<String> = emptyList(),
+    // ── 收藏置顶 / 暂存架 ──
+    val pinned: List<EntryRef> = emptyList(),
+    val shelf: List<EntryRef> = emptyList(),
     // ── 网络位置 ──
     /** 已保存的连接（存储位置页与「网络位置」管理弹框共用）。 */
     val remoteConnections: List<RemoteConnection> = emptyList(),

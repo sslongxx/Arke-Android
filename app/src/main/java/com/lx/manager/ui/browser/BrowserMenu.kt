@@ -98,6 +98,9 @@ internal fun BrowserOverflowMenu(
     onOpenTasks: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
+    isCurrentFolderPinned: Boolean = false,
+    onTogglePinCurrent: () -> Unit = {},
+    onOpenShelf: () -> Unit = {},
 ) {
     val c = Arke.colors
     Box {
@@ -151,6 +154,20 @@ internal fun BrowserOverflowMenu(
                     onClick = {
                         onDismiss()
                         viewModel.addBookmarkCurrent(activePaneId)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isCurrentFolderPinned) "取消置顶当前文件夹" else "收藏置顶当前文件夹") },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_pin),
+                            contentDescription = null,
+                            tint = if (isCurrentFolderPinned) c.signal else c.ink,
+                        )
+                    },
+                    onClick = {
+                        onDismiss()
+                        onTogglePinCurrent()
                     },
                 )
                 DropdownMenuItem(
@@ -252,6 +269,24 @@ internal fun BrowserOverflowMenu(
                 },
             )
             HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("暂存架") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_arke_layers), contentDescription = null, tint = c.ink) },
+                trailingIcon = {
+                    val count = ui.shelf.size
+                    if (count > 0) {
+                        Text(
+                            text = "$count 项",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.signal,
+                        )
+                    }
+                },
+                onClick = {
+                    onDismiss()
+                    onOpenShelf()
+                },
+            )
             DropdownMenuItem(
                 text = { Text("任务") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_arke_clock), contentDescription = null, tint = c.ink) },

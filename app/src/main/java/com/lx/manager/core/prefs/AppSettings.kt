@@ -63,6 +63,7 @@ enum class ToolbarAction(val id: String, val label: String, val description: Str
     DUAL("dual", "双栏模式", "切换单栏 / 双栏"),
     HIDDEN("hidden", "隐藏文件", "切换隐藏文件显示"),
     SORT("sort", "排序", "选择排序字段与方向"),
+    SHELF("shelf", "暂存架", "查看暂存的文件与文件夹"),
     TASKS("tasks", "任务", "查看后台任务与进度"),
     TRASH("trash", "回收站", "打开回收站"),
     SETTINGS("settings", "设置", "打开应用设置"),
@@ -83,6 +84,20 @@ enum class ToolbarAction(val id: String, val label: String, val description: Str
         }
 
         fun serialize(list: List<ToolbarAction>): String = list.take(MAX_VISIBLE).joinToString(",") { it.id }
+    }
+}
+
+/** 背景图遮罩浓度：数值越大，遮罩越浓，图片越淡。 */
+enum class WallpaperScrim(val id: String, val label: String, val alpha: Float) {
+    CLEAR("clear", "明显", 0.50f),
+    MEDIUM("medium", "适中", 0.68f),
+    SOFT("soft", "柔和", 0.82f),
+    ;
+
+    companion object {
+        val default: WallpaperScrim = MEDIUM
+
+        fun byId(id: String?): WallpaperScrim = entries.firstOrNull { it.id == id } ?: default
     }
 }
 
@@ -156,6 +171,21 @@ class AppSettings(context: Context) {
             sp.edit().putString(KEY_TOOLBAR_ACTIONS, ToolbarAction.serialize(value)).apply()
         }
 
+    /** 自定义背景图的本地文件路径；null 表示未设置。 */
+    var wallpaperImage: String?
+        get() = sp.getString(KEY_WALLPAPER_IMAGE, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            if (value == null) sp.edit().remove(KEY_WALLPAPER_IMAGE).apply()
+            else sp.edit().putString(KEY_WALLPAPER_IMAGE, value).apply()
+        }
+
+    /** 背景图遮罩浓度（明显 / 适中 / 柔和）。 */
+    var wallpaperScrim: WallpaperScrim
+        get() = WallpaperScrim.byId(sp.getString(KEY_WALLPAPER_SCRIM, null))
+        set(value) {
+            sp.edit().putString(KEY_WALLPAPER_SCRIM, value.id).apply()
+        }
+
     /** 编辑器是否自动换行（默认关闭，与桌面编辑习惯一致）。 */
     var editorWrapLines: Boolean
         get() = sp.getBoolean(KEY_EDITOR_WRAP, false)
@@ -194,5 +224,7 @@ class AppSettings(context: Context) {
         private const val KEY_TABLET_AUTO_DUAL = "tablet_auto_dual"
         private const val KEY_TOOLBAR_ACTIONS = "toolbar_actions"
         private const val KEY_EDITOR_WRAP = "editor_wrap_lines"
+        private const val KEY_WALLPAPER_IMAGE = "wallpaper_image"
+        private const val KEY_WALLPAPER_SCRIM = "wallpaper_scrim"
     }
 }

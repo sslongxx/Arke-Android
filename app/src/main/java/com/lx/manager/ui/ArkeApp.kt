@@ -1,5 +1,6 @@
 package com.lx.manager.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,12 +13,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lx.manager.core.prefs.AppSettings
+import com.lx.manager.core.media.Wallpaper
 import com.lx.manager.core.prefs.ToolbarAction
+import com.lx.manager.core.prefs.WallpaperScrim
 import com.lx.manager.core.remote.RemoteConnection
 import com.lx.manager.core.storage.Entry
 import com.lx.manager.core.storage.LocalNode
@@ -45,6 +49,7 @@ import com.lx.manager.ui.theme.ArkeAccent
 import com.lx.manager.ui.theme.ArkeTheme
 import com.lx.manager.ui.theme.ThemeMode
 import com.lx.manager.ui.trash.TrashScreen
+import kotlinx.coroutines.launch
 
 /**
  * 根界面：文件列表 ⇄ 预览页、回收站与设置页。
@@ -70,6 +75,9 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
     var showThumbnails by remember { mutableStateOf(settings.showThumbnails) }
     var toolbarActions by remember { mutableStateOf(settings.toolbarActions) }
     var tabletAutoDual by remember { mutableStateOf(settings.tabletAutoDual) }
+    var wallpaperPath by remember { mutableStateOf(settings.wallpaperImage) }
+    var wallpaperScrim by remember { mutableStateOf(settings.wallpaperScrim) }
+    val wallpaperScope = rememberCoroutineScope()
     var defaultView by remember { mutableStateOf(viewModel.defaultViewMode()) }
     var pdfReader by remember { mutableStateOf(settings.pdfReader) }
     val isTablet = remember(context) {
@@ -91,6 +99,25 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
         if (uri != null) {
             showSettings = false
             viewModel.openTree(uri)
+        }
+    }
+
+    // 背景图：系统文件选择器选图，复制到应用私有目录后保存路径；旧图一并清理。
+    val wallpaperPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            wallpaperScope.launch {
+                val next = Wallpaper.import(context, uri)
+                if (next == null) {
+                    Toast.makeText(context, "无法读取所选图片", Toast.LENGTH_SHORT).show()
+                } else {
+                    val old = wallpaperPath
+                    wallpaperPath = next
+                    settings.wallpaperImage = next
+                    Wallpaper.delete(context, old)
+                }
+            }
         }
     }
 
@@ -205,6 +232,8 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                             indexScanning = ui.indexScanning,
                             indexStatus = indexStatusLine(ui),
                             remoteCount = ui.remoteConnections.size,
+                            wallpaperPath = wallpaperPath,
+                            wallpaperScrim = wallpaperScrim,
                         ),
                         onModeChange = { next ->
                             mode = next
@@ -221,6 +250,17 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                         onListDensityChange = { next ->
                             listDensity = next
                             settings.listDensity = next
+                        },
+                        onPickWallpaper = { wallpaperPicker.launch("image/*") },
+                        onRemoveWallpaper = {
+                            val old = wallpaperPath
+                            wallpaperPath = null
+                            settings.wallpaperImage = null
+                            Wallpaper.delete(context, old)
+                        },
+                        onWallpaperScrimChange = { next ->
+                            wallpaperScrim = next
+                            settings.wallpaperScrim = next
                         },
                         onDefaultViewChange = { next ->
                             defaultView = next
@@ -266,6 +306,8 @@ fun ArkeApp(viewModel: BrowserViewModel = viewModel()) {
                 else -> {
                     BrowserScreen(
                         viewModel = viewModel,
+                        wallpaperPath = wallpaperPath,
+                        wallpaperScrim = wallpaperScrim,
                         onPreview = { previewEntry = it },
                         onOpenTrash = { showTrash = true },
                         onOpenSettings = { showSettings = true },

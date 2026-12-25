@@ -186,13 +186,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.17.0（更名 LX管理器）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.18.0（深灰主题 · 背景图 · 置顶 · 暂存架）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.18.0：设置新增深灰主题与自定义背景图（可选图片、更换 / 移除，明显度三档：明显 / 适中 / 柔和，图片复制到应用私有目录）；多选栏与「更多」菜单新增收藏置顶，置顶项始终排在列表最前并带图钉，首页显示「收藏置顶」快捷条；新增跨目录暂存架，可把选中的文件 / 文件夹暂存后到别的文件夹复制或移动过来。\n" +
                 "0.17.0：项目更名为「LX管理器」——应用名称、包名（com.lx.manager）与仓库地址统一更新，图标暂保持不变；界面结构与功能沿用 0.16.1，内核署名与 AGPL-3.0 许可保持不变。新包名与旧版不能覆盖安装，请先卸载 0.16.1 及更早版本再安装（数据不会自动迁移）。\\n" +
                 "0.16.1：真机 UI 测试修复——回收站每次进入都会重新读取（先打开过空回收站、之后删除文件再进来不再显示旧列表）；压缩包超过 20000 条时的截断提示固定在列表上方，不随长列表滚走；设置页的主题模式、强调色、字号 / 密度分段选择、开关与工具栏勾选补充单选 / 勾选 / 开关语义标签，读屏可读。\n" +
                 "0.16.0：双栏每栏左上角自带返回键，双栏时顶栏收为 40dp 只留工具栏；顶栏工具栏可在设置里勾选（最多 4 个，默认搜索 / 书签 / 存储位置 / 刷新，「更多」始终保留）；双栏下点击空白、栏头或滑动列表即可激活该栏；多选支持在条目上左滑，从上一个选中项范围多选到此处（列表 / 网格 / 照片视图），长按仍进入选择。\n" +

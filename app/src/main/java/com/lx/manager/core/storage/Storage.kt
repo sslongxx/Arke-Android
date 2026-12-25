@@ -9,6 +9,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.lx.manager.core.files.RenamePreview
 import com.lx.manager.core.files.SortOrder
 import com.lx.manager.core.files.sortEntries
+import com.lx.manager.core.prefs.EntryRef
 import com.lx.manager.core.prefs.PlaceRef
 import com.lx.manager.core.remote.RemoteClient
 import com.lx.manager.core.remote.RemoteStore
@@ -392,6 +393,32 @@ class StorageRepository(private val context: Context) {
     fun needsAllFilesAccess(node: StorageNode): Boolean {
         val file = (node as? LocalNode)?.file ?: return false
         return !isPathUnder(file.absolutePath, appHome().absolutePath)
+    }
+
+    /**
+     * 把收藏置顶 / 暂存架里的引用还原成可用的条目；原项已删除或权限失效时返回 null。
+     * 网络位置不额外请求网络，直接按 URL 构造节点。
+     */
+    fun resolveEntryRef(ref: EntryRef): Entry? {
+        return when (ref.kind) {
+            EntryRef.Kind.LOCAL -> {
+                val file = File(ref.path)
+                if (!file.exists()) return null
+                val node = LocalNode(file)
+                Entry(node, requiresAllFilesAccess = needsAllFilesAccess(node))
+            }
+
+            EntryRef.Kind.SAF -> {
+                val tree = ref.treeUri?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
+                val doc = resolveSaf(context, tree, ref.segments)?.takeIf { it.exists() } ?: return null
+                Entry(SafNode(context, doc, tree, ref.segments))
+            }
+
+            EntryRef.Kind.REMOTE -> {
+                if (ref.path.isEmpty()) return null
+                Entry(RemoteNode.fromUrl(ref.path, name = ref.name, isDirectory = ref.isDirectory))
+            }
+        }
     }
 
     /** 把当前文件夹保存成可持久化的位置引用（书签 / 最近）。 */

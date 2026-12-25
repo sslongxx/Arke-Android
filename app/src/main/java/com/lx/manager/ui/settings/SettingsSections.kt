@@ -1,5 +1,6 @@
 package com.lx.manager.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +41,7 @@ import com.lx.manager.core.prefs.PdfReaderChoice
 import com.lx.manager.core.prefs.ToolbarAction
 import com.lx.manager.core.prefs.UiScale
 import com.lx.manager.core.prefs.ViewMode
+import com.lx.manager.core.prefs.WallpaperScrim
 import com.lx.manager.ui.theme.Arke
 import com.lx.manager.ui.theme.ArkeAccent
 import com.lx.manager.ui.theme.ArkeCard
@@ -48,8 +51,11 @@ import com.lx.manager.ui.theme.ArkeSecondaryButton
 import com.lx.manager.ui.theme.ArkeSegmented
 import com.lx.manager.ui.theme.ArkeSettingRow
 import com.lx.manager.ui.theme.ArkeSwitch
+import com.lx.manager.ui.theme.ArkeTextButton
 import com.lx.manager.ui.theme.ThemeMode
 import com.lx.manager.ui.theme.buildArkeColors
+import com.lx.manager.ui.theme.prefersDark
+import com.lx.manager.ui.theme.rememberWallpaper
 
 /** 设置页展示的全部取值；由根界面从偏好与会话状态里读出。 */
 data class SettingsValues(
@@ -67,7 +73,9 @@ data class SettingsValues(
     val indexScanning: Boolean = false,
     val indexStatus: String = "",
     val remoteCount: Int = 0,
-    val versionName: String = "0.17.0",
+    val wallpaperPath: String? = null,
+    val wallpaperScrim: WallpaperScrim = WallpaperScrim.default,
+    val versionName: String = "0.18.0",
 )
 
 @Composable
@@ -89,14 +97,13 @@ internal fun AppearanceSection(
     onAccentChange: (String) -> Unit,
     onUiScaleChange: (UiScale) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
+    onPickWallpaper: () -> Unit,
+    onRemoveWallpaper: () -> Unit,
+    onWallpaperScrimChange: (WallpaperScrim) -> Unit,
 ) {
     val c = Arke.colors
     val accent = ArkeAccent.byId(values.accentId)
-    val dark = when (values.mode) {
-        ThemeMode.SYSTEM -> systemDark
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val dark = values.mode.prefersDark(systemDark)
 
     ArkeCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -112,11 +119,7 @@ internal fun AppearanceSection(
             ) {
                 ThemeMode.entries.forEach { option ->
                     val selected = option == values.mode
-                    val previewDark = when (option) {
-                        ThemeMode.SYSTEM -> systemDark
-                        ThemeMode.LIGHT -> false
-                        ThemeMode.DARK -> true
-                    }
+                    val previewDark = option.prefersDark(systemDark)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -132,6 +135,7 @@ internal fun AppearanceSection(
                     ) {
                         ThemePreviewTile(
                             dark = previewDark,
+                            gray = option == ThemeMode.GRAY,
                             accent = accent,
                             selected = selected,
                             modifier = Modifier.fillMaxWidth(),
@@ -146,12 +150,20 @@ internal fun AppearanceSection(
                 }
             }
             Text(
-                text = "浅色与深色沿用原版 Arke 的配色；标签页、纸页与列表选中底色会一起切换。",
+                text = "浅色与深色沿用原版 Arke 的配色；深灰是较柔和的灰底暗色方案，适合长时间看图或亮环境。标签页、纸页与选中底色会一起切换。",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.subtle,
             )
         }
     }
+
+    WallpaperCard(
+        path = values.wallpaperPath,
+        scrim = values.wallpaperScrim,
+        onPick = onPickWallpaper,
+        onRemove = onRemoveWallpaper,
+        onScrimChange = onWallpaperScrimChange,
+    )
 
     ArkeCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -204,7 +216,7 @@ internal fun AppearanceSection(
                 }
             }
             Text(
-                text = "选中行、进度条与主要按钮会换用强调色；文字对比度按浅 / 深色分别校正。",
+                text = "选中行、进度条与主要按钮会换用强调色；文字对比度按浅色 / 深色 / 深灰分别校正。",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.subtle,
             )
@@ -562,15 +574,109 @@ internal fun AboutSection(
     }
 }
 
+/** 自定义背景图：选择 / 更换 / 移除与遮罩浓度，带一张实际图片的预览。 */
+@Composable
+private fun WallpaperCard(
+    path: String?,
+    scrim: WallpaperScrim,
+    onPick: () -> Unit,
+    onRemove: () -> Unit,
+    onScrimChange: (WallpaperScrim) -> Unit,
+) {
+    val c = Arke.colors
+    val preview = rememberWallpaper(path)
+    ArkeCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ArkeCardHeading(if (path != null) "背景图 · 已设置" else "背景图")
+            if (path != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 7f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.wash),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview,
+                            contentDescription = "当前背景图预览",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // 预览下沿的文字底，模拟列表上的纸面遮罩效果。
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(c.paper.copy(alpha = scrim.alpha)),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_view_photos),
+                            contentDescription = null,
+                            tint = c.subtle,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Text(
+                        text = "列表区域预览 · ${scrim.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.ink,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(c.overlay.copy(alpha = 0.88f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ArkeSecondaryButton(text = "更换图片", onClick = onPick)
+                    ArkeTextButton(text = "移除", danger = true, onClick = onRemove)
+                }
+                ArkeCardHeading("背景明显度 · ${scrim.label}")
+                ArkeSegmented(
+                    options = WallpaperScrim.entries,
+                    selected = scrim,
+                    onSelect = onScrimChange,
+                    label = { it.label },
+                )
+                Text(
+                    text = "显示在文件列表区域，「明显」更容易看到图片，「柔和」更多保留纸面底色；文字始终压在遮罩之上。要完全隐藏请移除图片。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.subtle,
+                )
+            } else {
+                Text(
+                    text = "给文件列表选一张背景图，图片会复制到应用私有目录，不会上传；不影响顶部工具栏与底部操作栏。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
+                )
+                Row {
+                    ArkeSecondaryButton(text = "选择图片", onClick = onPick)
+                }
+            }
+        }
+    }
+}
+
 /** 设置里的主题小预览：一块迷你窗口（frame + paper + 选中行）。 */
 @Composable
 private fun ThemePreviewTile(
     dark: Boolean,
+    gray: Boolean,
     accent: ArkeAccent,
     selected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = buildArkeColors(dark, accent)
+    val colors = buildArkeColors(dark, accent, gray)
     val outer = if (selected) Arke.colors.signal else Arke.colors.line
     Box(
         modifier = modifier

@@ -1,6 +1,10 @@
 package com.lx.manager.core.prefs
 
+import com.lx.manager.ui.theme.ThemeMode
+import com.lx.manager.ui.theme.prefersDark
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppearanceTest {
@@ -38,5 +42,19 @@ class AppearanceTest {
         val many = ToolbarAction.entries.joinToString(",") { it.id }
         assertEquals(4, ToolbarAction.parse(many).size)
         assertEquals("search,places", ToolbarAction.serialize(listOf(ToolbarAction.SEARCH, ToolbarAction.PLACES)))
+    }
+
+    @Test
+    fun grayThemeAndWallpaperScrim() {
+        assertEquals("深灰", ThemeMode.GRAY.label)
+        assertTrue(ThemeMode.GRAY.prefersDark(false))
+        assertTrue(ThemeMode.DARK.prefersDark(false))
+        assertFalse(ThemeMode.LIGHT.prefersDark(true))
+        assertTrue(ThemeMode.SYSTEM.prefersDark(true))
+        assertEquals(WallpaperScrim.default, WallpaperScrim.byId(null))
+        assertEquals(WallpaperScrim.MEDIUM, WallpaperScrim.byId("unknown"))
+        assertEquals(WallpaperScrim.SOFT, WallpaperScrim.byId("soft"))
+        assertTrue(WallpaperScrim.CLEAR.alpha < WallpaperScrim.MEDIUM.alpha)
+        assertTrue(WallpaperScrim.MEDIUM.alpha < WallpaperScrim.SOFT.alpha)
     }
 }

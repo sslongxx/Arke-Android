@@ -1,15 +1,26 @@
 package com.lx.manager.ui.browser
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -25,19 +36,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lx.manager.R
 import com.lx.manager.core.files.FileKind
 import com.lx.manager.core.files.fileKindOf
+import com.lx.manager.core.prefs.EntryRef
 import com.lx.manager.core.prefs.ViewMode
+import com.lx.manager.core.prefs.WallpaperScrim
+import com.lx.manager.core.prefs.pinnedFirst
 import com.lx.manager.core.storage.Entry
 import com.lx.manager.core.storage.EntryAction
+import com.lx.manager.ui.icons.ArkeNameIcon
 import com.lx.manager.ui.theme.Arke
 import com.lx.manager.ui.theme.ArkeCard
 import com.lx.manager.ui.theme.ArkePrimaryButton
@@ -51,6 +69,11 @@ internal fun PaneHost(
     paneId: Int,
     active: Boolean,
     dualPane: Boolean,
+    wallpaper: ImageBitmap?,
+    wallpaperScrim: WallpaperScrim,
+    pinnedKeys: Set<String>,
+    onOpenPin: (EntryRef) -> Unit,
+    onRemovePin: (String) -> Unit,
     onPreview: (Entry) -> Unit,
     onRequestJump: (Int) -> Unit,
     onRequestPermission: () -> Unit,
@@ -158,6 +181,22 @@ internal fun PaneHost(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
+                // 自定义背景图只铺在文件列表区域（不覆盖栏头 / 搜索条与上下工具栏），
+                // 上面叠一层纸色遮罩保证文字可读；未设置时保持原来的纯纸面。
+                if (wallpaper != null) {
+                    val paperBase = if (dualPane && active) c.activePaper else c.paper
+                    Image(
+                        bitmap = wallpaper,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(paperBase.copy(alpha = wallpaperScrim.alpha)),
+                    )
+                }
                 when {
                     ps.loading -> CircularProgressIndicator(
                         color = c.signal,
@@ -188,8 +227,14 @@ internal fun PaneHost(
                         }
                         if (ps.isVolumesPlace) {
                             GlobalSearchCard(state = ui, onClick = { viewModel.openSearch(paneId) })
+                            if (ui.pinned.isNotEmpty()) {
+                                PinnedStrip(pins = ui.pinned, onOpen = onOpenPin, onRemove = onRemovePin)
+                            }
                         }
                         val effectiveView = if (ps.isVolumesPlace) ViewMode.LIST else ps.viewMode
+                        val displayEntries = remember(ps.entries, pinnedKeys) {
+                            pinnedFirst(ps.entries, pinnedKeys)
+                        }
                         val onEntryLongClick: (Entry) -> Unit = { entry ->
                             if (!entry.requiresAllFilesAccess && !ps.isVolumesPlace) {
                                 if (!active) viewModel.selectPane(paneId)
@@ -198,32 +243,35 @@ internal fun PaneHost(
                         }
                         when (effectiveView) {
                             ViewMode.LIST -> EntryList(
-                                entries = ps.entries,
+                                entries = displayEntries,
                                 selectedKeys = ps.selectedKeys,
                                 active = active,
                                 modifier = Modifier.weight(1f),
                                 onClick = ::handleClick,
                                 onLongClick = onEntryLongClick,
+                                pinnedKeys = pinnedKeys,
                                 onRangeSelect = { viewModel.selectRange(paneId, it.node.key) },
                             )
 
                             ViewMode.GRID -> EntryGrid(
-                                entries = ps.entries,
+                                entries = displayEntries,
                                 selectedKeys = ps.selectedKeys,
                                 active = active,
                                 modifier = Modifier.weight(1f),
                                 onClick = ::handleClick,
                                 onLongClick = onEntryLongClick,
+                                pinnedKeys = pinnedKeys,
                                 onRangeSelect = { viewModel.selectRange(paneId, it.node.key) },
                             )
 
                             ViewMode.PHOTO -> PhotoGrid(
-                                entries = ps.entries,
+                                entries = displayEntries,
                                 selectedKeys = ps.selectedKeys,
                                 active = active,
                                 modifier = Modifier.weight(1f),
                                 onClick = ::handleClick,
                                 onLongClick = onEntryLongClick,
+                                pinnedKeys = pinnedKeys,
                                 onRangeSelect = { viewModel.selectRange(paneId, it.node.key) },
                             )
                         }
@@ -306,6 +354,73 @@ private fun GlobalSearchCard(state: BrowserUiState, onClick: () -> Unit) {
                 tint = c.subtle,
                 modifier = Modifier.size(16.dp),
             )
+        }
+    }
+}
+
+/** 「存储位置」首页的收藏置顶快捷条：点开跳转 / 预览，右侧小叉取消置顶。 */
+@Composable
+private fun PinnedStrip(
+    pins: List<EntryRef>,
+    onOpen: (EntryRef) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    val c = Arke.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = "收藏置顶",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = c.muted,
+            modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            pins.forEach { ref ->
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.card)
+                        .border(1.dp, c.line, RoundedCornerShape(8.dp))
+                        .clickable { onOpen(ref) }
+                        .padding(start = 9.dp, end = 2.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ArkeNameIcon(name = ref.name, isDirectory = ref.isDirectory, size = 19.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = ref.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 116.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 2.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable { onRemove(ref.key) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arke_close),
+                            contentDescription = "取消置顶 ${ref.name}",
+                            tint = c.muted,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

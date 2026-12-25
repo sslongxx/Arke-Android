@@ -3,6 +3,21 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.18.0] — 2026-12-25
+
+P2 体验项：深灰主题、自定义背景图、收藏置顶与跨目录暂存架。
+
+### 新增
+- **深灰主题**（`ui/theme/Theme.kt`、`ui/settings/SettingsSections.kt`）：`ThemeMode` 新增 `GRAY("深灰")`，`buildArkeColors` 支持独立的深灰配色（`#222222` / `#2C2C2C` / `#383838`、`#DEDEDE` 文字），比深色更柔和；新增 `ThemeMode.prefersDark`，设置页主题模式变为四档并带对应预览。
+- **自定义背景图**（`core/media/Wallpaper.kt`、`ui/theme/Wallpaper.kt`、`settings`、`ui/browser/PaneHost.kt`）：设置 → 外观 → 背景图可选图（系统文件选择器），复制到应用私有目录 `files/wallpaper/`（不依赖外部授权、不上传），按最大边 1800px 降采样解码；铺在文件列表区域并叠纸色遮罩，遮挡浓度提供「明显 / 适中 / 柔和」三档，可更换或移除。仅浏览器文件列表区域生效，不覆盖顶栏、标签条与底部操作栏。
+- **收藏置顶**（`core/prefs/EntryRefs.kt`、`BrowserViewModel.kt`、`EntryViews.kt`、`PaneHost.kt`、`BrowserMenu.kt`、`SelectionBar.kt`）：`EntryRef` 持久化本机 / SAF / 远程文件与文件夹引用，`PinnedStore` 保存在 `arke_pinned`；多选栏新增「置顶 / 取消置顶」，「更多」菜单可置顶当前文件夹。置顶项始终排在列表最前并带图钉（网格为左上角标，照片视图单独成组）；「存储位置」首页显示「收藏置顶」快捷条，可点开定位 / 预览或取消置顶。
+- **暂存架**（`core/prefs/EntryRefs.kt`、`ShelfSheet.kt`、`BrowserViewModel.kt`、`BrowserMenu.kt`、`SelectionBar.kt`、`ToolbarAction.SHELF`）：跨目录收集文件 / 文件夹，`ShelfStore` 保存在 `arke_shelf`；多选栏新增「暂存」，底部面板可「复制到此 / 移动到此」（复用任务中心与冲突处理）、逐项移除、清空，点条目可定位或预览；入口在「更多 → 暂存架」与可选的顶栏工具栏动作。
+- 多选操作栏统一改为横向滚动，避免操作增多后在大字号下文字被截断。
+- 版本号 `0.18.0`（versionCode 33）。
+
+### 测试
+- 新增 `EntryRefTest`：引用 JSON 往返（本机 / SAF 分段 / 远程）、损坏数据跳过、`pinnedFirst` 置顶排序；`AppearanceTest` 补充深灰主题与背景遮罩取值。
+
 ## [0.17.0] — 2026-12-25
 
 项目更名为 **LX管理器**（仓库 `LxManager`），应用名、包名与文档标识统一更新；功能沿用 0.16.1，图标暂保持不变。

@@ -28,11 +28,19 @@ import com.lx.manager.core.prefs.ListDensity
 import com.lx.manager.core.prefs.ToolbarAction
 import com.lx.manager.core.prefs.UiScale
 
-/** 主题模式：跟随系统 / 浅色 / 深色。 */
+/** 主题模式：跟随系统 / 浅色 / 深色 / 深灰。 */
 enum class ThemeMode(val label: String) {
     SYSTEM("跟随系统"),
     LIGHT("浅色"),
     DARK("深色"),
+    GRAY("深灰"),
+}
+
+/** 该模式在当前系统深浅色下是否按深色底渲染（深灰也属于深色）。 */
+fun ThemeMode.prefersDark(systemDark: Boolean): Boolean = when (this) {
+    ThemeMode.SYSTEM -> systemDark
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK, ThemeMode.GRAY -> true
 }
 
 /** 强调色（沿用原版 Arke 的预设；浅/深色各自校正过对比度）。 */
@@ -133,15 +141,50 @@ object Arke {
         @Composable get() = LocalArkeToolbarActions.current
 }
 
-fun buildArkeColors(dark: Boolean, accent: ArkeAccent = ArkeAccent.default): ArkeColors {
-    val ink = Color(if (dark) 0xFFCDD0D5 else 0xFF1B1B1B)
-    val ground = Color(if (dark) 0xFF101012 else 0xFFF3F3F3)
-    val paper = Color(if (dark) 0xFF18191B else 0xFFFBFBFB)
-    val overlay = Color(if (dark) 0xFF222326 else 0xFFFFFFFF)
+fun buildArkeColors(
+    dark: Boolean,
+    accent: ArkeAccent = ArkeAccent.default,
+    gray: Boolean = false,
+): ArkeColors {
+    // 深灰主题：比深色更浅、更低对比的一组中性灰，长时间看图或亮环境使用。
+    val ink = Color(
+        when {
+            gray -> 0xFFDEDEDE
+            dark -> 0xFFCDD0D5
+            else -> 0xFF1B1B1B
+        },
+    )
+    val ground = Color(
+        when {
+            gray -> 0xFF222222
+            dark -> 0xFF101012
+            else -> 0xFFF3F3F3
+        },
+    )
+    val paper = Color(
+        when {
+            gray -> 0xFF2C2C2C
+            dark -> 0xFF18191B
+            else -> 0xFFFBFBFB
+        },
+    )
+    val overlay = Color(
+        when {
+            gray -> 0xFF383838
+            dark -> 0xFF222326
+            else -> 0xFFFFFFFF
+        },
+    )
     val signal = Color(if (dark) accent.dark else accent.light)
     val onSignal = Color(if (dark) accent.onDark else accent.onLight)
     val danger = Color(if (dark) 0xFFF07A8C else 0xFFC4314B)
-    val dangerSurface = Color(if (dark) 0xFF331E20 else 0xFFFDE7E9)
+    val dangerSurface = Color(
+        when {
+            gray -> 0xFF3B2528
+            dark -> 0xFF331E20
+            else -> 0xFFFDE7E9
+        },
+    )
     val mutedAlpha = if (dark) 0.77f else 0.78f
     val subtleAlpha = if (dark) 0.58f else 0.63f
     val disabledAlpha = if (dark) 0.34f else 0.36f
@@ -289,13 +332,9 @@ fun ArkeTheme(
     toolbarActions: List<ToolbarAction> = ToolbarAction.defaultList,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val dark = mode.prefersDark(isSystemInDarkTheme())
     val accent = ArkeAccent.byId(accentId)
-    val colors = buildArkeColors(dark, accent)
+    val colors = buildArkeColors(dark, accent, gray = mode == ThemeMode.GRAY)
     val scheme = materialScheme(colors)
 
     val view = LocalView.current

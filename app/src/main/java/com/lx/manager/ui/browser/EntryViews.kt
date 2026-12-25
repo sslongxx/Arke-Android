@@ -93,6 +93,7 @@ internal fun EntryList(
     modifier: Modifier = Modifier,
     highlightQuery: String? = null,
     active: Boolean = true,
+    pinnedKeys: Set<String> = emptySet(),
     onRangeSelect: (Entry) -> Unit = {},
 ) {
     val tokens = remember(highlightQuery) { highlightQuery?.let { highlightTokens(it) }.orEmpty() }
@@ -110,6 +111,7 @@ internal fun EntryList(
                 highlightTokens = tokens,
                 metrics = metrics,
                 selectionActive = selectionActive,
+                pinned = entry.node.key in pinnedKeys,
                 onSwipeSelect = { onRangeSelect(entry) },
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
@@ -127,6 +129,7 @@ private fun EntryRow(
     highlightTokens: List<String>,
     metrics: ListMetrics,
     selectionActive: Boolean,
+    pinned: Boolean,
     onSwipeSelect: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -180,6 +183,15 @@ private fun EntryRow(
                 )
             }
         }
+        if (pinned) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_arke_pin),
+                contentDescription = "已置顶",
+                tint = c.signal,
+                modifier = Modifier.size(15.dp),
+            )
+        }
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Icon(
@@ -208,6 +220,7 @@ internal fun EntryGrid(
     onClick: (Entry) -> Unit,
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
+    pinnedKeys: Set<String> = emptySet(),
     onRangeSelect: (Entry) -> Unit = {},
 ) {
     val metrics = Arke.listDensity.metrics()
@@ -225,6 +238,7 @@ internal fun EntryGrid(
                 selected = entry.node.key in selectedKeys,
                 active = active,
                 selectionActive = selectionActive,
+                pinned = entry.node.key in pinnedKeys,
                 onSwipeSelect = { onRangeSelect(entry) },
                 onClick = { onClick(entry) },
                 onLongClick = { onLongClick(entry) },
@@ -235,12 +249,15 @@ internal fun EntryGrid(
 
 private data class PhotoSection(val title: String, val entries: List<Entry>)
 
-/** 照片视图按月分组：新月份在前，组内保持修改时间倒序。 */
-private fun photoSections(entries: List<Entry>): List<PhotoSection> {
+/** 照片视图分组：置顶项单独成组排最前，其余按月分组（新月份在前，组内修改时间倒序）。 */
+private fun photoSections(entries: List<Entry>, pinnedKeys: Set<String> = emptySet()): List<PhotoSection> {
     if (entries.isEmpty()) return emptyList()
+    val pinned = if (pinnedKeys.isEmpty()) emptyList() else entries.filter { it.node.key in pinnedKeys }
+    val rest = if (pinned.isEmpty()) entries else entries.filterNot { it.node.key in pinnedKeys }
     val format = SimpleDateFormat("yyyy年M月", Locale.getDefault())
-    val sorted = entries.sortedByDescending { it.modifiedAt ?: 0L }
+    val sorted = rest.sortedByDescending { it.modifiedAt ?: 0L }
     val out = mutableListOf<PhotoSection>()
+    if (pinned.isNotEmpty()) out += PhotoSection("收藏置顶", pinned)
     var index = 0
     while (index < sorted.size) {
         val anchor = sorted[index].modifiedAt ?: 0L
@@ -271,10 +288,11 @@ internal fun PhotoGrid(
     onClick: (Entry) -> Unit,
     onLongClick: (Entry) -> Unit,
     modifier: Modifier = Modifier,
+    pinnedKeys: Set<String> = emptySet(),
     onRangeSelect: (Entry) -> Unit = {},
 ) {
     val c = Arke.colors
-    val sections = remember(entries) { photoSections(entries) }
+    val sections = remember(entries, pinnedKeys) { photoSections(entries, pinnedKeys) }
     val selectionActive = selectedKeys.isNotEmpty()
     LazyVerticalStaggeredGrid(
         // 手机竖屏仍是 2 列；横屏 / 折叠屏展开 / 平板按宽度自动加列
@@ -324,6 +342,7 @@ internal fun PhotoGrid(
                     selected = entry.node.key in selectedKeys,
                     active = active,
                     selectionActive = selectionActive,
+                    pinned = entry.node.key in pinnedKeys,
                     onSwipeSelect = { onRangeSelect(entry) },
                     onClick = { onClick(entry) },
                     onLongClick = { onLongClick(entry) },
@@ -345,6 +364,7 @@ private fun GridTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     selectionActive: Boolean = false,
+    pinned: Boolean = false,
     onSwipeSelect: () -> Unit = {},
     tileAspect: Float? = null,
     fit: Boolean = false,
@@ -384,6 +404,24 @@ private fun GridTile(
                     size = if (tileAspect != null) 44.dp else 46.dp,
                     large = true,
                 )
+            }
+            if (pinned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(c.overlay.copy(alpha = 0.88f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_pin),
+                        contentDescription = "已置顶",
+                        tint = c.signal,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
             }
             if (selected) {
                 Box(

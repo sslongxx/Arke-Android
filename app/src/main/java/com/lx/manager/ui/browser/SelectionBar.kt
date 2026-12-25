@@ -45,6 +45,9 @@ internal fun SelectionBar(
     onShare: () -> Unit,
     onCompress: () -> Unit,
     onProperties: () -> Unit,
+    allPinned: Boolean,
+    onTogglePin: () -> Unit,
+    onAddShelf: () -> Unit,
 ) {
     val c = Arke.colors
     Surface(color = c.ground) {
@@ -54,28 +57,22 @@ internal fun SelectionBar(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 4.dp, vertical = 4.dp)
-            if (dualMode) {
-                Row(modifier = base.horizontalScroll(rememberScrollState())) {
-                    SelectionAction("复制", R.drawable.ic_arke_copy, onClick = onCopy, modifier = Modifier.width(72.dp))
-                    SelectionAction("移动", R.drawable.ic_arke_cut, onClick = onMove, modifier = Modifier.width(72.dp))
+            val pinLabel = if (allPinned) "取消置顶" else "置顶"
+            // 操作变多后统一横向滚动，避免大字号下被挤成省略号；主操作排在前面。
+            Row(modifier = base.horizontalScroll(rememberScrollState())) {
+                SelectionAction("复制", R.drawable.ic_arke_copy, onClick = onCopy, modifier = Modifier.width(68.dp))
+                SelectionAction("移动", R.drawable.ic_arke_cut, onClick = onMove, modifier = Modifier.width(68.dp))
+                SelectionAction("暂存", R.drawable.ic_arke_layers, onClick = onAddShelf, modifier = Modifier.width(68.dp))
+                SelectionAction(pinLabel, R.drawable.ic_arke_pin, onClick = onTogglePin, modifier = Modifier.width(if (allPinned) 84.dp else 68.dp))
+                if (dualMode) {
                     SelectionAction("复制到另栏", R.drawable.ic_arke_copy, onClick = onCopyOther, modifier = Modifier.width(88.dp))
                     SelectionAction("移到另栏", R.drawable.ic_arke_cut, onClick = onMoveOther, modifier = Modifier.width(88.dp))
-                    SelectionAction("重命名", R.drawable.ic_arke_rename, onClick = onRename, modifier = Modifier.width(72.dp))
-                    SelectionAction("删除", R.drawable.ic_arke_trash, danger = true, onClick = onDelete, modifier = Modifier.width(72.dp))
-                    SelectionAction("分享", R.drawable.ic_arke_open_with, onClick = onShare, modifier = Modifier.width(72.dp))
-                    SelectionAction("压缩", R.drawable.ic_arke_zip, onClick = onCompress, modifier = Modifier.width(72.dp))
-                    SelectionAction("属性", R.drawable.ic_arke_info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.width(72.dp))
                 }
-            } else {
-                Row(modifier = base) {
-                    SelectionAction("复制", R.drawable.ic_arke_copy, onClick = onCopy, modifier = Modifier.weight(1f))
-                    SelectionAction("移动", R.drawable.ic_arke_cut, onClick = onMove, modifier = Modifier.weight(1f))
-                    SelectionAction("重命名", R.drawable.ic_arke_rename, onClick = onRename, modifier = Modifier.weight(1f))
-                    SelectionAction("删除", R.drawable.ic_arke_trash, danger = true, onClick = onDelete, modifier = Modifier.weight(1f))
-                    SelectionAction("分享", R.drawable.ic_arke_open_with, onClick = onShare, modifier = Modifier.weight(1f))
-                    SelectionAction("压缩", R.drawable.ic_arke_zip, onClick = onCompress, modifier = Modifier.weight(1f))
-                    SelectionAction("属性", R.drawable.ic_arke_info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.weight(1f))
-                }
+                SelectionAction("重命名", R.drawable.ic_arke_rename, onClick = onRename, modifier = Modifier.width(68.dp))
+                SelectionAction("删除", R.drawable.ic_arke_trash, danger = true, onClick = onDelete, modifier = Modifier.width(68.dp))
+                SelectionAction("分享", R.drawable.ic_arke_open_with, onClick = onShare, modifier = Modifier.width(68.dp))
+                SelectionAction("压缩", R.drawable.ic_arke_zip, onClick = onCompress, modifier = Modifier.width(68.dp))
+                SelectionAction("属性", R.drawable.ic_arke_info, enabled = singleSelected, onClick = onProperties, modifier = Modifier.width(68.dp))
             }
         }
     }
