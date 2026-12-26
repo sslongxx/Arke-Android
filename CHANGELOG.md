@@ -3,6 +3,14 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.18.3] — 2026-12-26
+
+发布包签名方案升级，功能与 0.18.2 相同。
+
+### 变更
+- **APK 签名 v1 + v2 + v3**（`app/build.gradle.kts`）：release 签名配置显式启用 `enableV1Signing`、`enableV2Signing`、`enableV3Signing`，同一张证书（`CN=Arke Android Key`，SHA-256 `64:D8:28:AB…46:48`）同时输出 JAR v1、APK Signature Scheme v2 与 v3；Android 8（API 26–27）使用 v2，Android 9+ 优先校验 v3，旧工具可校验 v1。证书、私钥、包名与 versionCode 升级链不变（0.18.2 可直接覆盖安装）。
+- 版本号 `0.18.3`（versionCode 36）。
+
 ## [0.18.2] — 2026-12-26
 
 修复 0.17.0 改包名后遗留的 JNI 符号失配：0.17.0 – 0.18.1 中所有调用原生库的功能实际上都处于失效状态。

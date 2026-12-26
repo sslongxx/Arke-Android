@@ -31,8 +31,8 @@ android {
         applicationId = "com.lx.manager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "0.18.2"
+        versionCode = 36
+        versionName = "0.18.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -46,6 +46,11 @@ android {
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
+                // 同一张证书同时输出 v1（JAR）+ v2 + v3 签名：
+                // Android 8（API 26–27）用 v2，Android 9+ 优先 v3，老工具也能校验 v1。
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

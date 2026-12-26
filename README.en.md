@@ -9,7 +9,7 @@
 
 AAA Naiwa Manager (repository `LxManager`; Chinese name 「AAA奶蛙管理器」, formerly 「LX管理器」) is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.18.2** (versionCode 35)
+- Current version: **0.18.3** (versionCode 36)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/LxManager/releases)
@@ -197,7 +197,7 @@ The corresponding environment variables are `ARKE_KEYSTORE_FILE`, `ARKE_KEYSTORE
 # Output: app/build/outputs/apk/release/app-release.apk
 ```
 
-Without signing configuration the release build still compiles but produces an unsigned APK. The official signing key is held by the maintainer. The current keystore uses PKCS12, RSA 4096, with the alias `Arke Android Key`. Debug and release builds use different signatures, so a device with the debug build installed must uninstall it before installing a release build.
+Without signing configuration the release build still compiles but produces an unsigned APK. The official signing key is held by the maintainer. The current keystore uses PKCS12, RSA 4096, with the alias `Arke Android Key`; the same certificate outputs v1 (JAR) + v2 + v3 signatures. Debug and release builds use different signatures, so a device with the debug build installed must uninstall it before installing a release build.
 
 ### Rebuilding the Rust bridge
 
@@ -235,7 +235,7 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.lx.manager` |
-| Current version | 0.18.2 (versionCode 35) |
+| Current version | 0.18.3 (versionCode 36) |
 | Upgrading from older versions | Since 0.17.0 the application ID is `com.lx.manager`; uninstall 0.16.1 or earlier first (0.17.0 / 0.18.0 can be updated in place) |
 | Supported ABIs | arm64-v8a, x86_64 |
 

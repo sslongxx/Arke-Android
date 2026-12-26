@@ -186,13 +186,14 @@ internal fun AboutDialog(nativeVersion: String, onDismiss: () -> Unit) {
             modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("版本 0.18.2（修复原生桥接 · 恢复全盘索引 / 搜索 / 预览 / 压缩包）", fontWeight = FontWeight.SemiBold, color = c.ink)
+            Text("版本 0.18.3（签名方案升级为 v1 + v2 + v3 · 证书不变）", fontWeight = FontWeight.SemiBold, color = c.ink)
             Text(
                 text = nativeVersion,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
             )
             Text(
+                "0.18.3：发布包签名方案由仅 v2 升级为 v1（JAR）+ v2 + v3，证书与私钥保持不变（SHA-256 64:D8:28:AB…），0.18.2 及更早的正式签名版本可直接覆盖升级；功能无变化。\n" +
                 "0.18.2：修复 0.17.0 改包名后遗留的 JNI 符号失配——Rust 桥接层仍导出旧包名 com.arke.android 的符号，导致全盘索引（「全盘索引暂不可用」）、排序筛选、原生搜索、Markdown / Office 预览、压缩包读写、RAW 与网络位置在 0.17.0 – 0.18.1 里全部抛错并退回兜底。现已把 38 个 JNI 符号同步为 com.lx.manager 并重新编译 arm64-v8a / x86_64 的 libarke_android.so，同时新增护栏单测检查 Kotlin external 方法与 Rust 导出符号一致。\n" +
                 "0.18.1：应用更名为「AAA奶蛙管理器」（仓库 LxManager 与包名 com.lx.manager 不变，可直接覆盖升级 0.18.0）；桌面图标换成新的黄色角色图标；文件列表默认使用内置背景图，设置 → 外观 → 背景图仍可更换自定义图片或恢复默认，遮罩浓度整体调低让图片更清晰；说明文档与关于页同步更新。\n" +
                 "0.18.0：设置新增深灰主题与自定义背景图（可选图片、更换 / 移除，明显度三档：明显 / 适中 / 柔和，图片复制到应用私有目录）；多选栏与「更多」菜单新增收藏置顶，置顶项始终排在列表最前并带图钉，首页显示「收藏置顶」快捷条；新增跨目录暂存架，可把选中的文件 / 文件夹暂存后到别的文件夹复制或移动过来。\n" +
