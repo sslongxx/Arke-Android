@@ -4,13 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.lx.manager.R
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 自定义背景图：选择后复制到应用私有目录（不依赖外部 URI 授权，也不会上传）。
+ * 背景图：内置一张默认图（resources 里的 wallpaper_default），也支持自定义图片；
+ * 自定义图选择后复制到应用私有目录（不依赖外部 URI 授权，也不会上传）。
  * 解码时按最大边降采样，避免把整张原图读进内存。
  */
 object Wallpaper {
@@ -53,6 +55,11 @@ object Wallpaper {
             if (file.parentFile == dir) file.delete()
         }
     }
+
+    /** 内置默认背景（未设置自定义图片，或自定义图片读取失败时使用）。 */
+    fun loadDefaultBitmap(context: Context): Bitmap? =
+        runCatching { BitmapFactory.decodeResource(context.applicationContext.resources, R.drawable.wallpaper_default) }
+            .getOrNull()
 
     /** 读入并降采样为位图；文件不存在或损坏时返回 null。 */
     suspend fun loadBitmap(context: Context, path: String?): Bitmap? = withContext(Dispatchers.IO) {

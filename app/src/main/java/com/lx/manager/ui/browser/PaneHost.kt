@@ -181,8 +181,8 @@ internal fun PaneHost(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                // 自定义背景图只铺在文件列表区域（不覆盖栏头 / 搜索条与上下工具栏），
-                // 上面叠一层纸色遮罩保证文字可读；未设置时保持原来的纯纸面。
+                // 背景图（自定义或内置默认）只铺在文件列表区域（不覆盖栏头 / 搜索条与上下工具栏），
+                // 上面叠一层纸色遮罩保证文字可读。
                 if (wallpaper != null) {
                     val paperBase = if (dualPane && active) c.activePaper else c.paper
                     Image(

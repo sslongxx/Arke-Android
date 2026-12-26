@@ -1,6 +1,6 @@
-# LX管理器 ↔ MT 管理器 能力对照
+# AAA奶蛙管理器 ↔ MT 管理器 能力对照
 
-> 基线：LX管理器 **0.15.2**（versionCode 29，2026-12-22） ｜ 对照对象：MT 管理器的文件管理能力（不含 APK 逆向、签名、ELF 编辑等进阶工具）
+> 基线：AAA奶蛙管理器 **0.15.2**（versionCode 29，2026-12-22） ｜ 对照对象：MT 管理器的文件管理能力（不含 APK 逆向、签名、ELF 编辑等进阶工具）
 >
 > 压缩包专项（含 WinRAR 三方对照）另见 [archive-comparison.md](archive-comparison.md)。
 >

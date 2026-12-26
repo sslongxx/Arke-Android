@@ -1,4 +1,4 @@
-# LX Manager
+# AAA Naiwa Manager
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-c2410c)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/sslongxx/LxManager)](https://github.com/sslongxx/LxManager/releases)
@@ -7,9 +7,9 @@
 
 [简体中文](README.md) | English
 
-LX Manager (repository `LxManager`; Chinese name 「LX管理器」) is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
+AAA Naiwa Manager (repository `LxManager`; Chinese name 「AAA奶蛙管理器」, formerly 「LX管理器」) is an unofficial Android port of the desktop file manager [Arke](https://github.com/Koimsurai/Arke). The interface is written in Kotlin with Jetpack Compose. Core capabilities — sorting, filtering, search, persistent indexing, archive handling, text rendering, and remote access — are reused from the upstream Rust crates (`arke-core`, `arke-formats`, `arke-remote`) and linked into the app through a JNI bridge in `rust/arke-android-bridge`.
 
-- Current version: **0.18.0** (versionCode 33)
+- Current version: **0.18.1** (versionCode 34)
 - Minimum system version: Android 8.0 (API 26)
 - Architectures: arm64-v8a, x86_64
 - Downloads: [Releases](https://github.com/sslongxx/LxManager/releases)
@@ -48,8 +48,8 @@ This project is not affiliated with the upstream Arke project and is maintained 
 ### Interface and settings
 
 - The top bar is a compact 48dp row: in single-pane mode a back arrow sits at the top-left (a close button while selecting), followed by the folder name and path as two small lines, with the toolbar and overflow button on the right. In dual-pane mode each pane header carries its own back button and title, and the top bar shrinks to a 40dp toolbar-only row. The tab strip and pane headers are tightened to match.
-- Colors, typography, corner radii, and icons follow upstream Arke: frame / paper / overlay layers, accent-tinted selection, colored file-type icons, and outline interface icons. Settings offers light / dark / gray / follow-system themes and 10 accent colors.
-- Custom wallpaper: pick an image under Settings → Appearance; it is copied into the app-private directory (never uploaded), drawn behind file lists under a paper-colored scrim (clear / medium / soft), and can be changed or removed at any time.
+- Colors, typography, corner radii, and interface icons follow upstream Arke: frame / paper / overlay layers, accent-tinted selection, colored file-type icons, and outline interface icons. Settings offers light / dark / gray / follow-system themes and 10 accent colors. The launcher icon and the built-in default wallpaper are custom artwork.
+- Wallpaper: a built-in image is shown by default; you can also pick your own image under Settings → Appearance. It is copied into the app-private directory (never uploaded), drawn behind file lists under a paper-colored scrim (clear / medium / soft), and can be changed or restored to default at any time.
 - Interface text has four sizes (small 85%, standard 100%, large 115%, extra large 130%) that scale text only, on top of the system font size. List density has three levels (compact / standard / comfortable) that adjust row height, icon size, and grid column width. Thumbnails in lists and grids can be turned off, and the default view can be list, grid, or photo.
 - The top-bar toolbar is customizable: Settings → Browsing → top-bar toolbar lets you pick up to four buttons (defaults: search, bookmarks and recents, back to storage, refresh; optional: new folder, path jump, dual-pane mode, hidden files, sort, tasks, trash, settings). The overflow button always stays and its menu holds new tab, new folder, path jump, back to storage, add bookmark, pin to home screen, refresh, dual-pane mode, close current tab, view, show hidden files, sort, plus tasks, trash, and settings.
 - Default view, thumbnails, dual-pane by default on tablets, toolbar buttons, full-disk index rebuild, SAF folder authorization, network-location management, and about / release notes live in Settings; hidden files can be toggled both in the menu and in Settings.
@@ -235,11 +235,11 @@ Change the `rev` in `rust/Cargo.toml`, then run `./scripts/build-rust.sh` and `c
 | Minimum Android version | Android 8.0 (API 26) |
 | Target Android version | Android 16 (API 36) |
 | Application ID | `com.lx.manager` |
-| Current version | 0.18.0 (versionCode 33) |
-| Upgrading from older versions | Since 0.17.0 the application ID is `com.lx.manager`; uninstall 0.16.1 or earlier first, as data is not migrated |
+| Current version | 0.18.1 (versionCode 34) |
+| Upgrading from older versions | Since 0.17.0 the application ID is `com.lx.manager`; uninstall 0.16.1 or earlier first (0.17.0 / 0.18.0 can be updated in place) |
 | Supported ABIs | arm64-v8a, x86_64 |
 
-- **Upgrading**: Starting with 0.17.0 the app is named 「LX管理器」 (LX Manager) and uses the application ID `com.lx.manager`. It cannot be installed over older `com.arke.android` builds; uninstall the old app first (settings, data, and trash are not migrated).
+- **Upgrading**: From 0.17.0 the app was named 「LX管理器」, and from 0.18.1 it is named 「AAA奶蛙管理器」 (AAA Naiwa Manager); the repository name `LxManager` and application ID `com.lx.manager` stay unchanged, so 0.17.0 / 0.18.0 update in place. Builds up to 0.16.1 used the old `com.arke.android` ID and cannot be installed over; uninstall them first (settings, data, and trash are not migrated).
 - **Storage**: Android 11 and later use All Files Access (`MANAGE_EXTERNAL_STORAGE`), enabled by the user in system settings. Android 8–10 request `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Without the permission, the app-specific directory and SAF-authorized folders remain usable.
 - **Network**: Since 0.13.0 the app declares `INTERNET`, used only when the user adds and opens an SFTP / WebDAV / FTP connection. Local and SAF browsing, previews, compression, and background tasks do not access the network. Manifest merging adds `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, and `RECEIVE_BOOT_COMPLETED` from WorkManager.
 - **Foreground service and notifications**: Long-running tasks use a `dataSync` foreground service with progress notifications. Android 13 and later require notification permission.

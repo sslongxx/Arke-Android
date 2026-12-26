@@ -35,7 +35,7 @@ sealed interface Place {
     }
 
     data class Folder(val node: StorageNode, val title: String? = null) : Place {
-        override val displayName: String get() = title ?: node.name.ifEmpty { "LX管理器" }
+        override val displayName: String get() = title ?: node.name.ifEmpty { "AAA奶蛙管理器" }
         override val pathLabel: String get() = node.locationLabel
     }
 }

@@ -46,7 +46,7 @@ object FolderShortcut {
         val app = context.applicationContext
         val fallbackName = folder.name.ifEmpty { "文件夹" }
         val short = FileNames.shortcutLabel(displayName.ifBlank { fallbackName })
-        val long = "LX管理器 · " + FileNames.shortcutLabel(displayName.ifBlank { fallbackName }, 48)
+        val long = "AAA奶蛙管理器 · " + FileNames.shortcutLabel(displayName.ifBlank { fallbackName }, 48)
         val info = ShortcutInfoCompat.Builder(app, shortcutId(folder.absolutePath))
             .setShortLabel(short)
             .setLongLabel(long)

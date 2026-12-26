@@ -31,8 +31,8 @@ android {
         applicationId = "com.lx.manager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "0.18.0"
+        versionCode = 34
+        versionName = "0.18.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

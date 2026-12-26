@@ -1,6 +1,6 @@
 # 第三方组件与开源许可声明
 
-LX管理器以 **AGPL-3.0-only** 分发，完整许可文本见仓库根目录 [LICENSE](LICENSE)。本文件列出项目使用、移植或派生的第三方作品及其许可条件。应用内暂未提供许可清单页面。
+AAA奶蛙管理器以 **AGPL-3.0-only** 分发，完整许可文本见仓库根目录 [LICENSE](LICENSE)。本文件列出项目使用、移植或派生的第三方作品及其许可条件。应用内暂未提供许可清单页面。
 
 ## 1. Arke（Koimsurai/Arke）
 
@@ -12,7 +12,7 @@ LX管理器以 **AGPL-3.0-only** 分发，完整许可文本见仓库根目录 [
 复用方式：
 
 1. **Rust 内核**：通过 cargo git 依赖直接使用 `arke-core`、`arke-formats`、`arke-remote` 等 crate。`rust/arke-android-bridge` 只负责 JNI 参数搬运与结果封装，未修改上游源码。修改说明见 [NOTICE](NOTICE)。
-2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、琥珀色分层文件夹图标和单色线框界面图标（共 244 个），以及 `app/src/main/java/com/arke/android/ui/theme/` 下的配色、文件夹色层、字体、圆角与强调色预设，均由原版桌面应用的设计规范与 SVG 模板转换而来，涉及上游 `crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs` 等。图标按原版 OKLCH 规则着色后转换为 Android VectorDrawable，未复制上游 Rust 源码。这些派生作品同样以 **AGPL-3.0-only** 分发。
+2. **视觉素材与设计令牌（派生作品）**：`app/src/main/res/drawable/ic_arke_*.xml` 中的彩色文件类型图标、琥珀色分层文件夹图标和单色线框界面图标（共 244 个），以及 `app/src/main/java/com/lx/manager/ui/theme/` 下的配色、文件夹色层、字体、圆角与强调色预设，均由原版桌面应用的设计规范与 SVG 模板转换而来，涉及上游 `crates/ui/assets`、`crates/ui/src/theme.rs`、`file_art.rs`、`crates/core/src/file_look.rs` 等。图标按原版 OKLCH 规则着色后转换为 Android VectorDrawable，未复制上游 Rust 源码。这些派生作品同样以 **AGPL-3.0-only** 分发。
 
 AGPL-3.0 要求分发修改版本时保留版权声明、注明修改并附完整许可文本。本仓库通过 [NOTICE](NOTICE) 与 [LICENSE](LICENSE) 满足上述要求。
 
@@ -23,7 +23,7 @@ AGPL-3.0 要求分发修改版本时保留版权声明、注明修改并附完�
 - 许可：MIT
 - 涉及文件：`app/src/main/java/com/arke/android/ui/preview/pdf/` 下的 `QingYuePdfView.kt`、`PdfZoomScrollView.kt`、`QingYuePdfOverviewView.kt`、`PdfOverviewSupport.kt`、`PdfFastScroll.kt`、`NightFilter.kt`、`PdfBookmarks.kt`、`QingYuePdfPrefs.kt`、`QingYuePdfReader.kt`
 
-LX管理器的「轻阅版」PDF 阅读器移植并改写了轻阅的阅读实现，涉及 `PdfPageView`、`ZoomScrollView`、`PageOverviewView`、`PageOverviewGeometry`、`PageOverviewPainter`、`ThumbCache`、`FastScrollGeometry`、`FastScrollPainter`、`NightFilter`、`RenderWindow`、`Bookmarks` 与 `QuickSteps` 等模块。自 0.9.0 起，Compose 界面外壳与原生绘制配色已改写为跟随 Arke 主题与强调色；手势、渲染和阅读逻辑仍来自轻阅。
+AAA奶蛙管理器的「轻阅版」PDF 阅读器移植并改写了轻阅的阅读实现，涉及 `PdfPageView`、`ZoomScrollView`、`PageOverviewView`、`PageOverviewGeometry`、`PageOverviewPainter`、`ThumbCache`、`FastScrollGeometry`、`FastScrollPainter`、`NightFilter`、`RenderWindow`、`Bookmarks` 与 `QuickSteps` 等模块。自 0.9.0 起，Compose 界面外壳与原生绘制配色已改写为跟随 Arke 主题与强调色；手势、渲染和阅读逻辑仍来自轻阅。
 
 ```text
 MIT License
@@ -117,7 +117,7 @@ Apache-2.0 全文：<https://www.apache.org/licenses/LICENSE-2.0>
 ## 6. 打包产物说明
 
 - `app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so` 由 `rust/arke-android-bridge` 交叉编译得到，包含上述 Arke crate 的代码，受 AGPL-3.0-only 约束。
-- `app/src/main/res/drawable/ic_arke_*.xml` 为从上游设计规范转换得到的派生图标；其余界面图标、颜色与字体定义由本项目自制，未引入第三方商业字体或付费素材。
+- `app/src/main/res/drawable/ic_arke_*.xml` 为从上游设计规范转换得到的派生图标；应用启动图标（`drawable-nodpi/ic_launcher_foreground.png`）与内置默认背景图（`drawable-nodpi/wallpaper_default.webp`）为本项目自备图片，不来自上游；其余界面图标、颜色与字体定义由本项目自制，未引入第三方商业字体或付费素材。
 - Release APK 使用项目维护者保管的签名密钥签名，密钥库与口令不纳入版本控制。
 
 ## 联系

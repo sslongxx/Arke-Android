@@ -1,7 +1,7 @@
 # 原版 Arke 界面与 Android 端对照
 
 对照对象：桌面端 [Koimsurai/Arke](https://github.com/Koimsurai/Arke)（Windows / Linux，Rust + GPUI）与
-LX管理器 0.18.0（0.16.0 起）。桌面端以 2026-12 的 README、`.github/assets` 截图（layout-editor、split-view）与
+AAA奶蛙管理器 0.18.0（0.16.0 起）。桌面端以 2026-12 的 README、`.github/assets` 截图（layout-editor、split-view）与
 docs 目录为依据。
 
 ## 原版桌面端怎么排布

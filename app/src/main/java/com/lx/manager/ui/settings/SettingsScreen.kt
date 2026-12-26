@@ -162,7 +162,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = "LX管理器 ${values.versionName}",
+                        text = "AAA奶蛙管理器 ${values.versionName}",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.subtle,
                         modifier = Modifier.padding(start = 12.dp),

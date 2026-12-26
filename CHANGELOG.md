@@ -3,6 +3,17 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.18.1] — 2026-12-26
+
+品牌调整：应用更名为 **AAA奶蛙管理器**，换用新的启动图标，并将角色图设为内置默认背景；功能与 0.18.0 相同。仓库名 `LxManager` 与包名 `com.lx.manager` 保持不变，0.17.0 / 0.18.0 可直接覆盖安装。
+
+### 变更
+- **应用更名**（`strings.xml`、`BrowserDialogs.kt`、`SettingsScreen.kt`、`SettingsSections.kt`、`TaskNotifications.kt`、`FolderShortcut.kt`、`StorageModels.kt`、`AndroidManifest.xml` 注释）：应用名、关于页、设置页版本信息、任务通知标题、桌面快捷方式名前缀与文档统一改为「AAA奶蛙管理器」；应用目录 `LX`、回收站 `LxTrash` 与 SharedPreferences 键名等内部标识不变，不影响已有数据。
+- **新启动图标**（`res/drawable-nodpi/ic_launcher_foreground.png`、`res/values/colors.xml`）：从角色图片抠出黄色主体（头部与手势），透明背景居中放入自适应图标前景，背景色改为纯白；圆形与圆角方形遮罩下主体完整。文件类型与界面图标（`ic_arke_*`）沿用。
+- **内置默认背景**（`res/drawable-nodpi/wallpaper_default.webp`、`core/media/Wallpaper.kt`、`ui/theme/Wallpaper.kt`、`ui/settings/SettingsSections.kt`、`PaneHost.kt`）：未设置自定义背景（或自定义图读取失败）时使用第二张透明底角色图，铺在文件列表区域并按当前栏纸色叠加遮罩；设置 → 外观 → 背景图可换成自己的图片，「恢复默认」回到内置背景。背景明显度三档透明度整体调低（明显 0.32 / 适中 0.48 / 柔和 0.70），让背景图更清晰。
+- 修复关于页 0.17.0 说明中的 `\n` 未转义字符与欢迎示例中的字面换行。
+- 版本号 `0.18.1`（versionCode 34）。
+
 ## [0.18.0] — 2026-12-25
 
 P2 体验项：深灰主题、自定义背景图、收藏置顶与跨目录暂存架。

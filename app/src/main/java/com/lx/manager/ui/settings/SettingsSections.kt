@@ -75,7 +75,7 @@ data class SettingsValues(
     val remoteCount: Int = 0,
     val wallpaperPath: String? = null,
     val wallpaperScrim: WallpaperScrim = WallpaperScrim.default,
-    val versionName: String = "0.18.0",
+    val versionName: String = "0.18.1",
 )
 
 @Composable
@@ -542,12 +542,12 @@ internal fun AboutSection(
         ) {
             ArkeCardHeading("版本")
             Text(
-                text = "LX管理器 ${values.versionName}",
+                text = "AAA奶蛙管理器 ${values.versionName}",
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.ink,
             )
             Text(
-                text = "LX管理器：Unofficial Android port of Arke. 配色、字体规则、文件图标与界面图标来自 Koimsurai/Arke（AGPL-3.0）；" +
+                text = "AAA奶蛙管理器：Unofficial Android port of Arke. 配色、字体规则、文件图标与界面图标来自 Koimsurai/Arke（AGPL-3.0）；" +
                     "轻阅版 PDF 阅读器来自 sslongxx/qingyue（MIT）。",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
@@ -574,7 +574,7 @@ internal fun AboutSection(
     }
 }
 
-/** 自定义背景图：选择 / 更换 / 移除与遮罩浓度，带一张实际图片的预览。 */
+/** 背景图：内置默认图 + 可选的自定义图片，遮罩浓度与预览。 */
 @Composable
 private fun WallpaperCard(
     path: String?,
@@ -585,84 +585,80 @@ private fun WallpaperCard(
 ) {
     val c = Arke.colors
     val preview = rememberWallpaper(path)
+    val custom = path != null
     ArkeCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ArkeCardHeading(if (path != null) "背景图 · 已设置" else "背景图")
-            if (path != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 7f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(c.wash),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (preview != null) {
-                        Image(
-                            bitmap = preview,
-                            contentDescription = "当前背景图预览",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        // 预览下沿的文字底，模拟列表上的纸面遮罩效果。
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(c.paper.copy(alpha = scrim.alpha)),
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arke_view_photos),
-                            contentDescription = null,
-                            tint = c.subtle,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                    Text(
-                        text = "列表区域预览 · ${scrim.label}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.ink,
+            ArkeCardHeading(if (custom) "背景图 · 自定义" else "背景图 · 默认")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 7f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(c.wash),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        contentDescription = "当前背景图预览",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // 预览上的纸色遮罩，模拟列表区域的效果。
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(c.overlay.copy(alpha = 0.88f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .fillMaxSize()
+                            .background(c.paper.copy(alpha = scrim.alpha)),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arke_view_photos),
+                        contentDescription = null,
+                        tint = c.subtle,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ArkeSecondaryButton(text = "更换图片", onClick = onPick)
-                    ArkeTextButton(text = "移除", danger = true, onClick = onRemove)
-                }
-                ArkeCardHeading("背景明显度 · ${scrim.label}")
-                ArkeSegmented(
-                    options = WallpaperScrim.entries,
-                    selected = scrim,
-                    onSelect = onScrimChange,
-                    label = { it.label },
-                )
                 Text(
-                    text = "显示在文件列表区域，「明显」更容易看到图片，「柔和」更多保留纸面底色；文字始终压在遮罩之上。要完全隐藏请移除图片。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.subtle,
+                    text = "列表区域预览 · ${scrim.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.ink,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(c.overlay.copy(alpha = 0.88f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
-            } else {
-                Text(
-                    text = "给文件列表选一张背景图，图片会复制到应用私有目录，不会上传；不影响顶部工具栏与底部操作栏。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.muted,
-                )
-                Row {
-                    ArkeSecondaryButton(text = "选择图片", onClick = onPick)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ArkeSecondaryButton(text = if (custom) "更换图片" else "选择图片", onClick = onPick)
+                if (custom) {
+                    ArkeTextButton(text = "恢复默认", danger = true, onClick = onRemove)
                 }
             }
+            ArkeCardHeading("背景明显度 · ${scrim.label}")
+            ArkeSegmented(
+                options = WallpaperScrim.entries,
+                selected = scrim,
+                onSelect = onScrimChange,
+                label = { it.label },
+            )
+            Text(
+                text = if (custom) {
+                    "可随时换成自己的图片：图片会复制到应用私有目录，不会上传。仅显示在文件列表区域，不影响顶部工具栏与底部操作栏；恢复默认后回到内置背景。"
+                } else {
+                    "当前是内置默认背景；也可以换成自己的图片（复制到应用私有目录，不会上传）。「明显」更容易看到图片，「柔和」更多保留纸面底色，文字始终压在遮罩之上。仅显示在文件列表区域，不影响顶部工具栏与底部操作栏。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = c.subtle,
+            )
         }
     }
 }

@@ -1,6 +1,6 @@
-# 压缩包能力对照：LX管理器 ↔ MT 管理器 ↔ WinRAR
+# 压缩包能力对照：AAA奶蛙管理器 ↔ MT 管理器 ↔ WinRAR
 
-> 基线：LX管理器 **0.15.2**（versionCode 29，2026-12-22） ｜ 对照对象：**MT 管理器** 2.x（Android）、**WinRAR** 7.x（Windows 桌面版；Android 侧对应 **RAR for Android** 7.x，差异在备注里单独说明）
+> 基线：AAA奶蛙管理器 **0.15.2**（versionCode 29，2026-12-22） ｜ 对照对象：**MT 管理器** 2.x（Android）、**WinRAR** 7.x（Windows 桌面版；Android 侧对应 **RAR for Android** 7.x，差异在备注里单独说明）
 >
 > 用途：记录当前压缩包能力与 MT 管理器、WinRAR 的差距，以及明确不纳入路线的部分。本表以 0.12.0 为起点，后续版本在此刷新。
 
@@ -128,7 +128,7 @@
 
 ## 8. 平台与许可
 
-| 项目 | LX管理器 0.15.2 | MT 管理器 | WinRAR / RAR for Android |
+| 项目 | AAA奶蛙管理器 0.15.2 | MT 管理器 | WinRAR / RAR for Android |
 |---|---|---|---|
 | 平台 | Android 8.0+ | Android 5.0+ | Windows 桌面；Android 版为 RAR for Android 7.x |
 | 许可 | AGPL-3.0-only，开源 | 闭源免费 + VIP | 专有；桌面 40 天试用，Android 免费带广告、可付费去广告 |

@@ -1,4 +1,4 @@
-# LX管理器
+# AAA奶蛙管理器
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-c2410c)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/sslongxx/LxManager)](https://github.com/sslongxx/LxManager/releases)
@@ -7,9 +7,9 @@
 
 简体中文 | [English](README.en.md)
 
-LX管理器（仓库 `LxManager`）是桌面文件管理器 [Arke](https://github.com/Koimsurai/Arke) 的非官方 Android 移植版本。界面使用 Kotlin 与 Jetpack Compose 重写；排序、筛选、搜索、持久索引、压缩包处理、文本渲染、远程访问等核心能力复用上游 Rust crate（`arke-core`、`arke-formats`、`arke-remote`），由 `rust/arke-android-bridge` 以 JNI 形式链接到应用中。
+AAA奶蛙管理器（仓库 `LxManager`，曾用名「LX管理器」）是桌面文件管理器 [Arke](https://github.com/Koimsurai/Arke) 的非官方 Android 移植版本。界面使用 Kotlin 与 Jetpack Compose 重写；排序、筛选、搜索、持久索引、压缩包处理、文本渲染、远程访问等核心能力复用上游 Rust crate（`arke-core`、`arke-formats`、`arke-remote`），由 `rust/arke-android-bridge` 以 JNI 形式链接到应用中。
 
-- 当前版本：**0.18.0**（versionCode 33）
+- 当前版本：**0.18.1**（versionCode 34）
 - 系统要求：Android 8.0（API 26）及以上
 - 处理器架构：arm64-v8a、x86_64
 - 安装包：[Releases](https://github.com/sslongxx/LxManager/releases)
@@ -48,8 +48,8 @@ LX管理器（仓库 `LxManager`）是桌面文件管理器 [Arke](https://githu
 ### 界面与设置
 
 - 顶栏为 48dp 紧凑布局：单栏时左上角是「返回上一级」箭头（多选时变为关闭），中间是文件夹名称与路径两行小字，右侧是工具栏与「更多」；双栏时每栏头部自带返回键与名称路径，顶栏收为 40dp 只留工具栏。标签条与双栏标题条同步收紧高度。
-- 配色、字体规则、圆角与图标沿用原版 Arke：frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标与线框界面图标；设置内可选浅色 / 深色 / 深灰 / 跟随系统主题与 10 种强调色。
-- 自定义背景图：在设置 → 外观里选图，图片会复制到应用私有目录（不上传），铺在文件列表区域并叠加纸色遮罩；遮罩分明显 / 适中 / 柔和三档，可随时更换或移除。
+- 配色、字体规则、圆角与界面图标沿用原版 Arke：frame / paper / overlay 三层底色、强调色选中淡底、彩色文件类型图标与线框界面图标；设置内可选浅色 / 深色 / 深灰 / 跟随系统主题与 10 种强调色。应用启动图标与内置默认背景图为自备图片。
+- 背景图：默认使用内置背景图；也可在设置 → 外观里换成自己的图片（复制到应用私有目录，不上传），铺在文件列表区域并叠加纸色遮罩；遮罩分明显 / 适中 / 柔和三档，可随时更换或恢复默认。
 - 界面字号提供小（85%）、标准（100%）、大（115%）、特大（130%）四档，只缩放文字并叠加在系统字体大小之上；列表密度提供紧凑 / 标准 / 舒适三档，调整列表行高、图标大小与网格列宽；列表与网格的缩略图可关闭，默认视图可选列表 / 网格 / 照片。
 - 顶栏工具栏可自定义：在设置 → 浏览 → 顶栏工具栏里勾选最多 4 个按钮（默认搜索、书签与最近、回到存储位置、刷新；可选新建文件夹、跳转路径、双栏模式、隐藏文件、排序、任务、回收站、设置）；「更多」始终保留，菜单包含新建标签页、新建文件夹、跳转路径、回到存储位置、添加书签、固定到桌面、刷新、双栏模式、关闭当前标签页、视图、显示隐藏文件、排序，以及任务 / 回收站 / 设置。
 - 默认视图、缩略图开关、平板默认双栏、工具栏按钮、全盘索引重建、授权文件夹（SAF）、网络位置管理与关于 / 更新说明收进设置页；显示隐藏文件在菜单与设置页两处都可切换。
@@ -235,11 +235,11 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 最低系统版本 | Android 8.0（API 26） |
 | 目标系统版本 | Android 16（API 36） |
 | 应用包名 | `com.lx.manager` |
-| 当前版本 | 0.18.0（versionCode 33） |
-| 旧版升级 | 0.17.0 起包名改为 `com.lx.manager`，需先卸载 0.16.1 及更早版本，数据不会自动迁移 |
+| 当前版本 | 0.18.1（versionCode 34） |
+| 旧版升级 | 0.17.0 起包名改为 `com.lx.manager`，需先卸载 0.16.1 及更早版本；0.17.0 / 0.18.0 可直接覆盖安装 |
 | 支持架构 | arm64-v8a、x86_64 |
 
-- **升级说明**：0.17.0 起应用名改为「LX管理器」、包名改为 `com.lx.manager`，与旧版 `com.arke.android` 不是同一个应用，不能覆盖安装；先卸载旧版再安装（旧数据、设置与回收站不会迁移）。
+- **升级说明**：0.17.0 起应用名曾改为「LX管理器」，0.18.1 起改为「AAA奶蛙管理器」（仓库名 `LxManager` 与包名 `com.lx.manager` 保持不变，0.17.0 / 0.18.0 可直接覆盖安装）；0.16.1 及更早版本使用旧包名 `com.arke.android`，与当前版本不是同一个应用，需先卸载再安装（旧数据、设置与回收站不会迁移）。
 - **存储权限**：Android 11 及以上使用「所有文件访问」权限（`MANAGE_EXTERNAL_STORAGE`），由用户在系统设置页开启；Android 8–10 申请 `READ_EXTERNAL_STORAGE` 与 `WRITE_EXTERNAL_STORAGE`。未授予时仍可使用应用专属目录，或通过 SAF 授权单个文件夹。
 - **网络权限**：0.13.0 起声明 `INTERNET`，仅在用户添加并打开 SFTP / WebDAV / FTP 连接时使用。本机与 SAF 的浏览、预览、压缩和后台任务不访问网络。WorkManager 的清单合并会附带 `ACCESS_NETWORK_STATE`、`WAKE_LOCK` 和 `RECEIVE_BOOT_COMPLETED`。
 - **前台服务与通知**：复制、移动、删除、压缩、解压等长任务使用 `dataSync` 前台服务，并在通知栏显示进度；Android 13 及以上需要通知权限。

@@ -11,11 +11,16 @@ of the license requires.
 
 ------------------------------------------------------------------------
 
-LX管理器 (LxManager) — modified version
+AAA奶蛙管理器 (AAA Naiwa Manager) — modified version
 Copyright (C) 2026 sslongxx
 https://github.com/sslongxx/LxManager
 
-Renamed from "Arke Android" to "LX管理器" in version 0.17.0 (application ID com.lx.manager).
+Renamed from "Arke Android" to "LX管理器" in version 0.17.0 and to "AAA奶蛙管理器" in version 0.18.1
+(application ID com.lx.manager since 0.17.0; repository name LxManager kept).
+
+The launcher icon and the built-in default wallpaper added in 0.18.1 are custom artwork of this
+project and are not derived from upstream Arke; the file-type and interface icons remain derived
+from Arke as described below.
 
 Based on Arke (https://github.com/Koimsurai/Arke), Copyright (C) 2026 Koimsurai, licensed under
 the GNU Affero General Public License, version 3 only.

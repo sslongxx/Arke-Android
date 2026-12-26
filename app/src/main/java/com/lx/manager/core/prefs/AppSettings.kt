@@ -89,9 +89,9 @@ enum class ToolbarAction(val id: String, val label: String, val description: Str
 
 /** 背景图遮罩浓度：数值越大，遮罩越浓，图片越淡。 */
 enum class WallpaperScrim(val id: String, val label: String, val alpha: Float) {
-    CLEAR("clear", "明显", 0.50f),
-    MEDIUM("medium", "适中", 0.68f),
-    SOFT("soft", "柔和", 0.82f),
+    CLEAR("clear", "明显", 0.32f),
+    MEDIUM("medium", "适中", 0.48f),
+    SOFT("soft", "柔和", 0.70f),
     ;
 
     companion object {
