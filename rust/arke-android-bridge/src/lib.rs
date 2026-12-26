@@ -109,7 +109,7 @@ fn new_int_array(env: &mut JNIEnv, data: &[jint]) -> jintArray {
 
 /// `ArkeNative.nativeVersion(): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeVersion<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeVersion<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -125,7 +125,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeVersi
 /// 文本预览入口：Markdown 走块解析，其余代码 / 纯文本保留换行并高亮；返回一整页 HTML，
 /// 任何失败都返回可读的错误页，不抛 Java 异常。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePreviewMarkdown<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativePreviewMarkdown<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     name: JString<'local>,
@@ -155,7 +155,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePrevi
 /// 按扩展名选语言，把文本语法高亮结果返回成扁平的 `[start, end, kind, ...]`
 /// （UTF-16 下标；kind：0 注释 / 1 字符串 / 2 数字 / 3 关键字）。不支持的语言返回空数组。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeHighlightTokens<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeHighlightTokens<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     name: JString<'local>,
@@ -172,7 +172,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeHighl
 ///
 /// docx / xlsx / pptx 转成一整页 HTML；不支持或损坏的文件返回说明页。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePreviewOffice<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativePreviewOffice<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     name: JString<'local>,
@@ -201,7 +201,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePrevi
 ///
 /// zip / tar / tar.gz / 7z 的目录预览（HTML）。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveList<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveList<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     name: JString<'local>,
@@ -230,7 +230,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 ///
 /// 从文件头读尺寸与 EXIF 摘要，每行一条「键：值」；读不到返回空串。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePhotoInfo<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativePhotoInfo<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     head: JByteArray<'local>,
@@ -247,7 +247,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativePhoto
 ///
 /// 返回 EPUB 封面图片的原始字节；没有封面或不是 EPUB 时返回 null。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeEpubCover<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeEpubCover<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     bytes: JByteArray<'local>,
@@ -271,7 +271,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeEpubC
 /// 按 `arke-core::sort::SortSpec` 排好的原始下标；失败返回 null。
 /// `options = [主列, 主列升序, 混合, 次列或 -1, 次列升序]`，列：0 名称 1 修改时间 2 类型 3 大小。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSortEntries<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeSortEntries<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     names: JObjectArray<'local>,
@@ -298,7 +298,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSortE
 ///
 /// 返回 `[similarCount, idx0, idx1, ...]`，走 `arke-core::filter::filter_by_query`；失败返回 null。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeFilterEntries<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeFilterEntries<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     names: JObjectArray<'local>,
@@ -340,7 +340,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeFilte
 ///
 /// 在 `root` 下启动（或重新启动）arke-core 的递归搜索，返回 generation；失败返回 -1。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearchStart<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeSearchStart<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     root: JString<'local>,
@@ -359,7 +359,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearc
 
 /// `ArkeNative.nativeSearchSetQuery(query, nowSec, tzOffsetSec): Long`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearchSetQuery<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeSearchSetQuery<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     query: JString<'local>,
@@ -375,7 +375,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearc
 
 /// `ArkeNative.nativeSearchStop()`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearchStop<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeSearchStop<'local>(
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) {
@@ -386,7 +386,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearc
 ///
 /// 当前搜索快照（JSON）；由 Kotlin 侧定时轮询，不在 JNI 回调线程里跨线程调 Java。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearchPoll<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeSearchPoll<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -401,7 +401,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeSearc
 ///
 /// 启动或复用全盘索引服务；根目录或缓存路径变化时会重启。失败返回 false。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndexStart<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeIndexStart<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     cache_path: JString<'local>,
@@ -420,7 +420,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndex
 
 /// `ArkeNative.nativeIndexStatus(): String` —— 索引状态 JSON。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndexStatus<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeIndexStatus<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -433,7 +433,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndex
 ///
 /// 在索引里查询（不读文件内容），返回命中 JSON；失败返回空结果。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndexQuery<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeIndexQuery<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     query: JString<'local>,
@@ -459,7 +459,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndex
 
 /// `ArkeNative.nativeIndexRebuild()` —— 请求后台重建全盘索引。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndexRebuild<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeIndexRebuild<'local>(
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jboolean {
@@ -473,7 +473,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeIndex
 ///
 /// 按真实路径列压缩包目录（不整包读入内存），返回 JSON；`code` 为 `encrypted` / `wrong_password` 等。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveEntriesPath<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveEntriesPath<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     path: JString<'local>,
@@ -494,7 +494,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 ///
 /// 启动后台解压；返回 `{"ok":true}` 或错误 JSON。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveExtractStart<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveExtractStart<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     archive_path: JString<'local>,
@@ -513,7 +513,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 
 /// `ArkeNative.nativeArchiveExtractStatus(): String` —— 解压进度 JSON。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveExtractStatus<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveExtractStatus<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -524,7 +524,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 
 /// `ArkeNative.nativeArchiveExtractCancel()` —— 请求取消正在进行的解压。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveExtractCancel<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveExtractCancel<'local>(
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) {
@@ -535,7 +535,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 ///
 /// 把压缩包里的单个文件取到缓存目录，返回 `{"ok":true,"file":"..."}` 或错误 JSON。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveExtractOne<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveExtractOne<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     archive_path: JString<'local>,
@@ -558,7 +558,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 ///
 /// 修改 zip 内容（添加 / 删除 / 改名移动 / 新建文件夹），返回结果 JSON。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchiveChange<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeArchiveChange<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     archive_path: JString<'local>,
@@ -581,7 +581,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeArchi
 ///
 /// 设置 known_hosts 文件与下载缓存目录（不访问网络）。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteInit<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteInit<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     known_hosts_path: JString<'local>,
@@ -600,7 +600,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 ///
 /// 登录 / 验证网络位置；错误 JSON 里带 `code`，主机指纹问题还带 `hostKey`。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteConnect<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteConnect<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -619,7 +619,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteTrustHostKey(host, algorithm, fingerprint, key): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteTrustHostKey<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteTrustHostKey<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     host: JString<'local>,
@@ -640,7 +640,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteDisconnect(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteDisconnect<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteDisconnect<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -653,7 +653,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteList(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteList<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteList<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -666,7 +666,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteStat(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteStat<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteStat<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -679,7 +679,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteMkdir(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteMkdir<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteMkdir<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -692,7 +692,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteCreateEmpty(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteCreateEmpty<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteCreateEmpty<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -705,7 +705,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteRename(fromUrl, toUrl): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteRename<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteRename<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     from_url: JString<'local>,
@@ -720,7 +720,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteDelete(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteDelete<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteDelete<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -733,7 +733,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteFetch(url): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteFetch<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteFetch<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -746,7 +746,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteDownload(url, localPath): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteDownload<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteDownload<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -761,7 +761,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRemoteUpload(url, localPath): String`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemoteUpload<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRemoteUpload<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     url: JString<'local>,
@@ -778,7 +778,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRemot
 
 /// `ArkeNative.nativeRawPreview(path: String): ByteArray?`
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRawPreview<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRawPreview<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     path: JString<'local>,
@@ -795,7 +795,7 @@ pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRawPr
 
 /// `ArkeNative.nativeRawInfo(path: String): String` —— RAW 方向与拍摄信息 JSON。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_arke_android_nativebridge_ArkeNative_nativeRawInfo<'local>(
+pub extern "system" fn Java_com_lx_manager_nativebridge_ArkeNative_nativeRawInfo<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     path: JString<'local>,

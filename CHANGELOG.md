@@ -3,6 +3,15 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`0.x` 阶段 API 与界面仍可能变化）。
 
+## [0.18.2] — 2026-12-26
+
+修复 0.17.0 改包名后遗留的 JNI 符号失配：0.17.0 – 0.18.1 中所有调用原生库的功能实际上都处于失效状态。
+
+### 修复
+- **JNI 符号与新包名同步**（`rust/arke-android-bridge/src/lib.rs`、`app/src/main/jniLibs/{arm64-v8a,x86_64}/libarke_android.so`）：Kotlin 类已从 `com.arke.android.nativebridge.ArkeNative` 迁到 `com.lx.manager.nativebridge.ArkeNative`，但 Rust 导出的 38 个 JNI 函数名仍为 `Java_com_arke_android_nativebridge_ArkeNative_*`，运行时找不到实现抛 `UnsatisfiedLinkError`，又被各处 `runCatching` 吞掉。表现为：全盘索引从不启动、点「重建」提示「全盘索引暂不可用」；排序 / 筛选退回简化实现；原生搜索提示不可用；Markdown / Office / RAW / 压缩包 / 网络位置等预览与操作失败或退回兜底。现将符号统一改为 `Java_com_lx_manager_nativebridge_ArkeNative_*`，并重新交叉编译两个 ABI 的 `libarke_android.so`；Rust 36 项单测通过。
+- **护栏单测**（`app/src/test/java/com/lx/manager/nativebridge/JniBindingTest.kt`）：读取 `ArkeNative.kt` 的 `external fun` 方法与 `lib.rs` 的 JNI 导出符号，断言所有方法都有当前包名的实现且不存在旧包名符号，避免以后改名时再次静默失效。
+- 版本号 `0.18.2`（versionCode 35）；Kotlin 单测 117 项。
+
 ## [0.18.1] — 2026-12-26
 
 品牌调整：应用更名为 **AAA奶蛙管理器**，换用新的启动图标，并将角色图设为内置默认背景；功能与 0.18.0 相同。仓库名 `LxManager` 与包名 `com.lx.manager` 保持不变，0.17.0 / 0.18.0 可直接覆盖安装。
